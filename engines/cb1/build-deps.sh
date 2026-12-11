@@ -6,6 +6,8 @@ cd ${0:A:h}
 here=$PWD; dl=$here/downloads; src=$here/src; prefix=$here/prefix
 mkdir -p $dl $src $prefix
 py() { env -u PYTHONHOME -u PYTHONPATH python3 -I "$@"; }
+# Runs a build step quietly; on failure shows its last lines and stops (`a && b` alone wouldn't stop under set -e).
+quiet() { local log=$(mktemp); "$@" >$log 2>&1 || { tail -40 $log >&2; echo "failed: $*" >&2; exit 1; }; rm -f $log; }
 
 # CB1 (GPL-2), at the commit Suisui was tested with. A plain CB1 folder without git (a source archive, as Homebrew
 # fetches it) is taken as that commit.
@@ -52,9 +54,10 @@ fetch ffmpeg
 fetch libplacebo
 
 cd $src/ffmpeg
-./configure --prefix=$prefix --enable-shared --disable-static --disable-programs --disable-doc \
-  --enable-videotoolbox --enable-gpl --enable-libdav1d >/dev/null
-make -j$(sysctl -n hw.ncpu) >/dev/null && make install >/dev/null
+quiet ./configure --prefix=$prefix --enable-shared --disable-static --disable-programs --disable-doc \
+  --enable-videotoolbox --enable-gpl --enable-libdav1d
+quiet make -j$(sysctl -n hw.ncpu)
+quiet make install
 echo "ffmpeg built"
 
 cd $src/libplacebo
@@ -62,10 +65,11 @@ cd $src/libplacebo
 [[ -d $here/pydeps/jinja2 ]] || py -m pip install -q --target $here/pydeps 'jinja2==3.1.6' 'markupsafe==3.0.3'
 mkdir -p 3rdparty/jinja/src 3rdparty/markupsafe/src
 cp -R $here/pydeps/jinja2 3rdparty/jinja/src/ && cp -R $here/pydeps/markupsafe 3rdparty/markupsafe/src/
-PKG_CONFIG_PATH=$prefix/lib/pkgconfig meson setup build --prefix=$prefix --buildtype=release \
+PKG_CONFIG_PATH=$prefix/lib/pkgconfig quiet meson setup build --prefix=$prefix --buildtype=release \
   -Dvulkan=enabled -Dopengl=disabled -Dd3d11=disabled -Ddemos=false -Dtests=false -Dxxhash=disabled \
-  -Dvulkan-registry=${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/vulkan-headers/share/vulkan/registry/vk.xml >/dev/null
-meson compile -C build >/dev/null && meson install -C build >/dev/null
+  -Dvulkan-registry=${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/vulkan-headers/share/vulkan/registry/vk.xml
+quiet meson compile -C build
+quiet meson install -C build
 echo "libplacebo built"
 
 echo $stamp > $prefix/.cb1-stamp

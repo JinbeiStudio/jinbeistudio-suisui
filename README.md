@@ -1,6 +1,6 @@
 # Suisui
 
-Suisui brings **TV-led Dolby Vision** to Apple silicon Macs: the TV's own Dolby Vision processing, as from an Apple
+Suisui, by Jinbei Studio, brings **TV-led Dolby Vision** to Apple silicon Macs: the TV's own Dolby Vision processing, as from an Apple
 TV or a Blu-ray player, over HDMI, with System Integrity Protection on.
 
 macOS only offers player-led (low-latency) Dolby Vision, where the Mac maps the picture itself. Suisui rebuilds each

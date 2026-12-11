@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Listens to the display chip's per-frame CRC notifications on the built-in screen (no swap, nothing shown).
 #import <Foundation/Foundation.h>
 typedef void *IOMFBRef;

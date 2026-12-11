@@ -1,6 +1,6 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Unit tests for the session (core/suisui_session.c), with a fake engine and a fake overlay plug-in, the display in
- * its headless mode and no cover: what the session hands the engine, frame by frame. MIT licence. */
+ * its headless mode and no cover: what the session hands the engine, frame by frame. */
 #include <assert.h>
 #include <dlfcn.h>
 #include <stdio.h>

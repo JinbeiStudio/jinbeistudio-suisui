@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Turns Apple Silicon display dithering on or off (as the Stillcolor app does): dithering flips the lowest bit of
 // every pixel, which is where Dolby's in-frame metadata lives. Resets on reconnect or restart.
 // Usage: dither on|off|status

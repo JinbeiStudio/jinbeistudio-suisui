@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Suisui display: shows Dolby Vision tunnel frames (3840x2160, 8-bit RGB carrier) on the Mac's external display by
  * swapping them straight to its display chip as a DCP passthrough layer ('===1'), bypassing WindowServer, so the TV's
  * own Dolby Vision engine decodes them. The Mac must already be in a 3840x2160 DolbyVision mode.
@@ -7,7 +7,7 @@
  * exactly one queued frame per refresh of the link. A full-screen cover window keeps WindowServer from swapping on
  * that display (each of its swaps would take a refresh from ours).
  *
- * Plain C, no player types. MIT licence. */
+ * Plain C, no player types. */
 #ifndef SUISUI_DISPLAY_H
 #define SUISUI_DISPLAY_H
 #include <stddef.h>

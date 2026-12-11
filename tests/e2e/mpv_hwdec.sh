@@ -1,5 +1,5 @@
 #!/bin/zsh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 # End to end: the Mac's video decoder (hwdec=videotoolbox-copy) must give the TV exactly the same frames as software
 # decoding (HEVC decoding is exact), the enhancement layer included. Usage: mpv_hwdec.sh <mpv> <clip> <start s> [el]
 # Exit 77 without mpv, the clip or a hardware decoder.

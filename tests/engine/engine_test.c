@@ -1,9 +1,9 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Functional tests for an engine plug-in (the CB1 engine by default), on the GPU, with frames and Dolby Vision metadata
  * built in memory, as CB1's own tests build theirs: single layer, profile 7 with its enhancement layer, smaller
  * pictures, overlays and the inputs it must refuse. A frozen reference catches any unintended change in its output.
  * Usage: engine_test <engine.dylib> <reference file>   (SUISUI_UPDATE_REFERENCES=1 rewrites the reference)
- * Exit 77 when there is no GPU. MIT licence. */
+ * Exit 77 when there is no GPU. */
 #include <assert.h>
 #include <CommonCrypto/CommonDigest.h>
 #include <dlfcn.h>

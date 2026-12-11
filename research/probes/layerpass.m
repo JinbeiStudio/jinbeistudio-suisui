@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Experiment: let macOS's own compositor present our frames. A full-screen opaque window on the LG shows a CALayer
 // whose contents is an '===1' passthrough IOSurface (real-time cache), swapped among N preloaded tunnel frames at
 // 24 fps. If WindowServer hands that surface straight to the display chip (direct scanout), the TV decodes Dolby

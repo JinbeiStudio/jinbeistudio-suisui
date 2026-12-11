@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Measures the external display's vsync notifications (what macOS's compositor is driven by): interval and spread.
 // Usage: vsyncwatch [seconds]
 #import <Foundation/Foundation.h>

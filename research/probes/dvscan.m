@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Go/no-go for Dolby Vision passthrough from a normal app: shows a tunnel-packed 4K frame (8-bit BGRA, from bdm)
 // full screen on the LG through an opaque CAMetalLayer with no colour management, so macOS can send it straight out
 // (direct scanout) instead of compositing it. If the LG then shows the right picture, the bytes arrived untouched.

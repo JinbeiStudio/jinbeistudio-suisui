@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: MIT */
-/* A stand-in overlay plug-in for the session's unit tests: an image the test fills and marks as changed. MIT licence. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* A stand-in overlay plug-in for the session's unit tests: an image the test fills and marks as changed. */
 #include <stdlib.h>
 #include <string.h>
 #include "suisui_overlay.h"

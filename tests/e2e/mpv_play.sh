@@ -3,7 +3,7 @@
 # frame must reach the engine and be packed. Usage: mpv_play.sh <mpv> <clip> <seconds> [osd|el]
 #   osd: an on-screen message must travel as an overlay into a packed frame
 #   el:  every frame must carry its profile 7 enhancement layer
-# Exit 77 when mpv or the clip isn't there. MIT licence.
+# Exit 77 when mpv or the clip isn't there.
 set -uo pipefail
 mpv=$1 clip=$2 secs=$3 mode=${4:-}
 [[ -x $mpv ]] || { echo "mpv not built (players/mpv/build.sh)"; exit 77; }

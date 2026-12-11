@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Like blackcover, but in its own full-screen Space on the given screen, so that screen's menu bar is gone too.
 // Usage: fscover <seconds> [screen name, default LG]
 #import <Cocoa/Cocoa.h>

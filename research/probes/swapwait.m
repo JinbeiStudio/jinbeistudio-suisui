@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Times IOMobileFramebufferSwapWait on the external display: swaps a frame N times, waiting on each token.
 // Usage: swapwait <frame.bgra> <count> <timeout>
 #import <Foundation/Foundation.h>

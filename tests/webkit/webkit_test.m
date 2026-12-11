@@ -1,8 +1,8 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Functional tests for the WebKit overlay plug-in: a transparent web page under an opaque cover window, as in an app
  * during a TV-led film. Checks transparency, that the covered page stays live, that it is snapshotted only when it
  * changes, the changed part, and that stopping gives the page back to macOS. Exit 77 without a window server.
- * Usage: webkit_test <libsuisui-webkit.dylib>. MIT licence. */
+ * Usage: webkit_test <libsuisui-webkit.dylib>. */
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #include <assert.h>

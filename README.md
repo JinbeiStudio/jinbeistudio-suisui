@@ -126,7 +126,7 @@ Dolby Vision films play TV-led (or low-latency on a TV without TV-led); other fi
 
 The player owns decoding, timing, audio, subtitles and its interface. Suisui owns the frame rebuild (through its
 engine), the Dolby Vision metadata, the TV's mode and presentation. A player adapter calls a small C session
-(`include/suisui_session.h`, MIT): open it, then for each frame `submit`, `wait` and `show`, then `close`.
+(`include/suisui_session.h`): open it, then for each frame `submit`, `wait` and `show`, then `close`.
 `players/mpv/patches/0003-*.patch` is a complete example. New players are welcome in `players/<name>/`.
 
 ## Repository layout
@@ -167,8 +167,8 @@ TV can show is in [the TV checklist](docs/tv-checklist.md).
 
 ## Licence
 
-MIT, except the CB1 engine and the mpv patches, which are GPL-2.0-or-later like the code they build on. See
-[licensing](docs/licensing.md).
+GPL-2.0-or-later, like CB1 and mpv: free to use, change, share and sell, provided whatever is distributed with it
+stays open under the GPL. See [licensing](docs/licensing.md).
 
 No affiliation with or certification by Dolby or Apple.
 

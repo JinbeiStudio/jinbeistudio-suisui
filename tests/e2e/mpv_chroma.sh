@@ -1,5 +1,5 @@
 #!/bin/zsh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 # End to end: where chroma samples sit reaches the engine (UHD Blu-ray sites them top-left): the same clip packed as
 # top-left and as left must differ. Usage: mpv_chroma.sh <mpv> <top-left clip>. Exit 77 without them.
 set -uo pipefail

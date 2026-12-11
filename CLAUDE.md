@@ -16,7 +16,7 @@ Guidance for Claude Code (and people) working on Suisui. What it is and how it w
 
 ## Layout and boundaries
 
-- `core/` (MIT): display library (`suisui_display.c`: surfaces, presenter, cover), session (`suisui_session.c`: what a
+- `core/`: display library (`suisui_display.c`: surfaces, presenter, cover), session (`suisui_session.c`: what a
   player calls), `cover.m` (`suisui-cover`), `mode.m` (`suisui-mode`). Public headers in `include/`.
 - `engines/<name>/`: engine plug-ins (`include/suisui_engine.h`), loaded with `dlopen`. `engines/cb1/` is GPL-2.0-or-later
   because it compiles CB1's sources (fetched at `CB1.pin`, never stored here).
@@ -29,7 +29,8 @@ Guidance for Claude Code (and people) working on Suisui. What it is and how it w
 
 - Never turn SIP off, inject into or patch system processes, or install kernel extensions. Suisui must work with SIP
   on; private interfaces are used read/write only from our own processes.
-- Core and overlays stay MIT and never include GPL code: anything built on CB1 lives in `engines/cb1/`.
+- Everything is GPL-2.0-or-later (one licence, like CB1 and mpv). Code built on CB1 still lives in `engines/cb1/`,
+  so engines stay swappable plug-ins.
 - Interfaces in `include/` are plain C with no player types. Any change to a struct or function bumps its `*_API`
   number; add fields at the end of structs.
 - Every source file starts with an SPDX licence tag (`tests/quality.sh` checks).

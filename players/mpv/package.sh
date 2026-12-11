@@ -1,5 +1,5 @@
 #!/bin/zsh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Packages the libmpv kit for apps: libmpv with Suisui's video output, Suisui (core, the CB1 engine, the WebKit overlay,
 # the cover and the mode switcher) and every library they need, in one folder that works anywhere (tools/bundle.py),
 # plus mpv's headers, suisui.lua, the licences and the exact sources used. Run after ../../build.sh and
@@ -18,8 +18,7 @@ python3 -I $root/tools/bundle.py $out/lib mpv/build-lib/libmpv.2.dylib $root/bui
 cp -R mpv/include/mpv $out/include/
 cp suisui.lua $out/
 mkdir -p $out/licences
-cp $root/LICENSE $out/licences/Suisui-MIT.txt
-cp $root/engines/cb1/COPYING $out/licences/GPL-2.0.txt
+cp $root/LICENSE $out/licences/Suisui-GPL-2.0.txt
 cp mpv/LICENSE.GPL $out/licences/mpv-GPL.txt 2>/dev/null || true
 cp mpv/Copyright $out/licences/mpv-Copyright.txt 2>/dev/null || true
 cp $root/engines/cb1/CB1/LICENSE $out/licences/CB1-LICENSE.txt

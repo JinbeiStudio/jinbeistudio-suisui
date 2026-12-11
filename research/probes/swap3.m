@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Experiment: DCP passthrough format '===3' (12-bit YCbCr 4:2:2, two planes), the route tvOS likely uses, where the
 // display chip builds the HDMI tunnel itself. Unpacks our 8-bit tunnel frames (cb1-tunnel / engine-tunnel output) back
 // into their 12-bit samples (metadata bits included) and swaps them on the external display at 24 fps.

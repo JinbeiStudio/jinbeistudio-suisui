@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Sets the external display's media target rate (IOMFB parameter 15 = adaptive sync: minRR, mediaTargetRate in 16.16
 // fixed point, fractional flag), as tvOS's compositor does in IOMFBDisplay::set_dmrr_enabled.
 // Usage: setdmrr <rate, e.g. 24 or 23.976 or 0 to clear> [minRR, same format, default 0]

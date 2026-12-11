@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* End to end for the libmpv kit, as an app uses it: loads the kit's libmpv (through its rpath only), plays a Dolby
  * Vision clip through --vo=dvtunnel on the headless display, and checks that a frame was packed and that every library
  * the process loaded came from the kit or from macOS itself, never from Homebrew or a build folder.

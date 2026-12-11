@@ -1,5 +1,5 @@
 #!/bin/zsh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 # End to end: while paused, an on-screen message must reach the TV (the paused frame is packed again with it, into a
 # free surface), and a pause with nothing new must pack nothing. Usage: mpv_pause.sh <mpv> <clip>. Exit 77 without them.
 set -uo pipefail

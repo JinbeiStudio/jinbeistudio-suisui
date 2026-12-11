@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Creates an invisible screen (CGVirtualDisplay, private CoreGraphics API, as DeskPad/BetterDisplay use), 1920x1080
 // points backed by 3840x2160 pixels, puts a window on it, and reports what macOS sees. Usage: vscreen-test [seconds]
 #import <Cocoa/Cocoa.h>

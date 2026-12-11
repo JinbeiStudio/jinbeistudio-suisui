@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Covers a screen with a black panel that never takes focus (the player's app keeps the keyboard and remote), above
 // everything and on every Space. With the menu bar set to hide, WindowServer then has nothing to redraw there.
 // Prints "ready" once shown; leaves with the process that started it.

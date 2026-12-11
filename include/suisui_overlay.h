@@ -1,8 +1,8 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Suisui overlay plug-ins: a source of interface pixels drawn over the film (an app's own player controls, for
  * example), loaded at run time like engines. A plug-in is a dylib exporting the functions below; the session combines
  * its image with the player's subtitles and hands the result to the engine.
- * Plain C. MIT licence. */
+ * Plain C. */
 #ifndef SUISUI_OVERLAY_H
 #define SUISUI_OVERLAY_H
 #include <stddef.h>

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Suisui engine interface: one decoded Dolby Vision frame in, one 3840x2160 BGRA tunnel frame out.
  * Plain C types only, so a player loads an engine with dlopen and never shares its FFmpeg/libplacebo. */
 #ifndef SUISUI_ENGINE_H

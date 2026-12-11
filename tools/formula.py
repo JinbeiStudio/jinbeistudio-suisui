@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Writes the Homebrew formula (Formula/mpv-suisui.rb) for a release: mpv with Suisui, built from source, every
 source pinned (Suisui's tag, CB1 at CB1.pin, FFmpeg and libplacebo as CB1 pins them, mpv at mpv.pin, libplacebo's
 jinja2/markupsafe). Downloads what it must hash. Run by the release workflow:

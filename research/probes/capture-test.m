@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Opens a window (white text and a 20 % white panel over black), captures it with libsuisui-display's interface
 // capture for 2 s and writes the overlay (premultiplied BGRA 3840x2160). Usage: capture-test <out.bgra>
 #import <Cocoa/Cocoa.h>

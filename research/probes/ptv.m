@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Probe: asks Apple's HDRProcessor to convert one decoded Dolby Vision frame for a Dolby Vision TV (IPT 4:2:2 12-bit),
 // trying a few output pixel formats, and prints its return codes and what it attached to the output.
 #import <Foundation/Foundation.h>

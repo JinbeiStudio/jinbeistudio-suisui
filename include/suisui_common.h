@@ -1,6 +1,6 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* What every part of Suisui shares: the tunnel raster's size, log levels, and two small helpers (logging through an
- * optional callback, and merging changed areas). Plain C. MIT licence. */
+ * optional callback, and merging changed areas). Plain C. */
 #ifndef SUISUI_COMMON_H
 #define SUISUI_COMMON_H
 #include <stdarg.h>

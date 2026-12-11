@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* What the fake engine records for each pack call; shared by the fake engine and the session's tests. */
 #ifndef SUISUI_TEST_FAKE_H
 #define SUISUI_TEST_FAKE_H

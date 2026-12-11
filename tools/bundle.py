@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Gathers Mach-O files and every library they need into one folder that works anywhere: references become
 @rpath/<name> with an @loader_path rpath, the Vulkan loader is replaced by MoltenVK itself (it implements the whole API,
 so no loader configuration is needed), and each file is signed again (ad hoc).

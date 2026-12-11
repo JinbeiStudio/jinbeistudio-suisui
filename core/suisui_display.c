@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: MIT */
-/* Suisui display: see include/suisui_display.h. MIT licence. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Suisui display: see include/suisui_display.h. */
 #include "suisui_display.h"
 #include "display_pick.h"
 

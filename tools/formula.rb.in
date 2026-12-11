@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Written by tools/formula.py for each release; don't edit by hand.
 class MpvSuisui < Formula
   desc "mpv with Suisui: standard (TV-led) Dolby Vision from a Mac to the TV"
@@ -6,7 +6,7 @@ class MpvSuisui < Formula
   url "@URL@"
   sha256 "@SHA256@"
   version "@VERSION@"
-  license all_of: ["MIT", "GPL-2.0-or-later"]
+  license "GPL-2.0-or-later"
 
   depends_on "meson" => :build
   depends_on "ninja" => :build

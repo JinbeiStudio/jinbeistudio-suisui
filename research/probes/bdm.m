@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Probe: drives HDRBackwardDisplayManagement (the pipeline that builds a Dolby Vision TV frame with metadata packed
 // into its pixels) on one decoded Dolby Vision frame, logging every property it reads.
 // Usage: bdm <video> [outFormat fourcc] [save path]

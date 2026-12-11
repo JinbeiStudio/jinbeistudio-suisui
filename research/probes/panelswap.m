@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Step 1 on the built-in screen: swap one full-screen solid frame straight to the display chip, hold it, then stop
 // (WindowServer's next redraw replaces it). Usage: panelswap [seconds] [flags] [rgb hex, default ff0000]
 #import <Foundation/Foundation.h>

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 # End to end for a packaged libmpv kit (players/mpv/package.sh): an app-like program plays through it, loading only the
 # kit's own libraries. Usage: kit.sh <kit folder> <clip>. Exit 77 without a kit.
 set -uo pipefail

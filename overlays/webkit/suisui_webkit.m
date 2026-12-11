@@ -1,9 +1,9 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Suisui WebKit overlay plug-in (libsuisui-webkit.dylib): the app's own player as an overlay, as Kodi hands CB1 its
  * interface. Snapshots the calling process's web page (WebKit, no permission needed) with its own transparency, only
  * when its layers show it drew something new, adds the pointer while it moves, and fits it into the 3840x2160 tunnel
  * raster as premultiplied BGRA. Keeps the page live while the cover hides its window. Needs the process's main
- * thread to run its run loop. Interface: include/suisui_overlay.h. MIT licence. */
+ * thread to run its run loop. Interface: include/suisui_overlay.h. */
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <QuartzCore/QuartzCore.h>

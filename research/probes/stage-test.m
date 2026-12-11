@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Stand-in player: a titled window (full screen if FS=1), staged onto the invisible screen by libsuisui-display, with
 // the pointer test (moved onto the TV, expected back on the invisible screen), then restored. Usage: stage-test [tv]
 #import <Cocoa/Cocoa.h>

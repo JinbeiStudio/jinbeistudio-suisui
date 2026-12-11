@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Which display controller drives the TV, kept apart from IOKit so the rule can be tested. */
 #pragma once
 #include <stdbool.h>

@@ -3,7 +3,7 @@
 # the film's frame rate before the first frame and back after it, and leaves other files alone. When the TV offers
 # only low-latency Dolby Vision (or output=lldv), mpv maps the film to the TV's target with bt.2390 instead, the target
 # stays pinned, and everything is restored after. The mode program is a stand-in that records its arguments and
-# answers `info` as each case needs. Usage: mpv_script.sh <mpv> <dv clip> <non-dv clip>. MIT licence.
+# answers `info` as each case needs. Usage: mpv_script.sh <mpv> <dv clip> <non-dv clip>.
 set -uo pipefail
 mpv=$1 dv=$2 plain=$3
 [[ -x $mpv ]] || { echo "mpv not built (players/mpv/build.sh)"; exit 77; }

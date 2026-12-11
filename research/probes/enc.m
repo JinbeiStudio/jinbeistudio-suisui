@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Probe: calls HDRProcessor's synchronous encodeToCommandBuffer on one decoded Dolby Vision frame, for each
 // "usage" value and output format, printing the status and whether pixels were written.
 #import <Foundation/Foundation.h>

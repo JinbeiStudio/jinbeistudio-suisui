@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The TV's low-latency Dolby Vision target from its EDID: the LG C4's (PQ 3095, 1037 nits), an older block without a
  * target, a TV without Dolby Vision, and broken EDIDs that must not be misread. */
 #include <assert.h>

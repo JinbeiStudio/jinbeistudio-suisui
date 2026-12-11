@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The low-latency Dolby Vision target a TV declares in its EDID: the Dolby vendor-specific video data block (OUI
  * 00-D0-46) of a CTA-861 extension. Version 2 blocks (what current TVs send) carry the target as PQ codes; older
  * versions are reported as found but without a target. Kept apart from macOS so it can be tested. */

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Subscribes to the display chip's per-frame info (as QuartzCore's IOMFBServer does) on the external display while a
 // background thread swaps one passthrough frame at 24 fps; prints the first dictionaries and the timing they give.
 // Usage: frameinfo <frame.bgra> [seconds]

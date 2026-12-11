@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Shows a frame HDRProcessor converted for a Dolby Vision TV (raw RGhA file from `enc`) full screen on the LG,
 // with Apple's DolbyVisionHDMIData attached to its IOSurface, to see whether the display path forwards it.
 // Usage: ptvshow <frame.rgha|frame.bgra> [--no-hdmi] [seconds]; a .bgra frame (already tunnel-packed) is shown as is.

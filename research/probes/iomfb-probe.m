@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Read-only: can a normal process open the display user clients? No swaps, no writes.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>

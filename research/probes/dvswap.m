@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // TV test for TV-led Dolby Vision without WindowServer: shows a tunnel frame (3840x2160 BGRA, metadata embedded by
 // embedmd.py) by swapping it straight to the external display chip, one full-screen layer, every ~16 ms.
 // Logs every IOMFB return code, and the link CRC (IOAV) before and during the swap.

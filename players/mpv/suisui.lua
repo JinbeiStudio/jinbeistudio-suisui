@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: MIT
+-- SPDX-License-Identifier: GPL-2.0-or-later
 -- Suisui for mpv: plays Dolby Vision films TV-led (the TV's own Dolby Vision processing) through --vo=dvtunnel, or in
 -- low-latency Dolby Vision when the TV doesn't offer TV-led, and everything else as usual. Copy into mpv's scripts
 -- folder (~/.config/mpv/scripts/).

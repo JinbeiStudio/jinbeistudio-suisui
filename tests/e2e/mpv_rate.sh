@@ -1,5 +1,5 @@
 #!/bin/zsh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 # End to end: a film at its own frame rate on a (simulated) screen at a given refresh, with mpv's display sync, as
 # Kodi's "sync playback to display". Usage: mpv_rate.sh <mpv> <clip> <refresh Hz> <frames per refresh> [passthrough]
 #   passthrough: sound sent on as E-AC-3 (Atmos-style), with the video sync suisui.lua picks then (display-vdrop)

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // suisui-mode <dolbytv|dolby|hdr10|sdr> <fps> | back | info: puts the external display in the video's dynamic range at
 // its frame rate, as an Apple TV's "match content" does, then restores the mode saved before the first switch. info
 // prints which Dolby Vision modes the TV offers and its low-latency target from its EDID.

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Which display controller drives the TV: MacBooks (external port), Mac minis (HDMI on the main controller), and the
  * cases where nothing may be chosen. */
 #include <assert.h>

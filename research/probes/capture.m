@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Captures the external display (CGDisplayCapture: WindowServer stops compositing other windows to it) for N seconds.
 // Usage: capture [seconds]
 #import <Foundation/Foundation.h>

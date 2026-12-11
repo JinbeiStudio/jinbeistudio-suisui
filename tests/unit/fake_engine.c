@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: MIT */
-/* A stand-in engine for the session's unit tests: records what each pack call got. MIT licence. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* A stand-in engine for the session's unit tests: records what each pack call got. */
 #include <stdlib.h>
 #include <string.h>
 #include "suisui_engine.h"

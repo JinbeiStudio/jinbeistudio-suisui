@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Suisui session: everything a player needs for TV-led Dolby Vision on a Mac, behind a few calls. It loads an engine,
  * opens the display (with its cover), switches the display's mode, packs frames ahead on its own queue, blends the
  * player's subtitles and an optional overlay plug-in (the app's controls) into them, and shows one per refresh.
@@ -8,7 +8,7 @@
  * Waiting gives back the frames before the current one (ones the player dropped included), so the frames ahead find
  * surfaces: always wait for the current frame before submitting more.
  *
- * Plain C, no player types. MIT licence. */
+ * Plain C, no player types. */
 #ifndef SUISUI_SESSION_H
 #define SUISUI_SESSION_H
 #include <stddef.h>

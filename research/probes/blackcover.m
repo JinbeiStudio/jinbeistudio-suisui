@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Covers a screen (default the built-in one; [name] = a screen whose name contains it, e.g. LG) with an opaque black window and hides the cursor, so WindowServer has nothing to redraw.
 #import <Cocoa/Cocoa.h>
 int main(int argc, char **argv) { @autoreleasepool {

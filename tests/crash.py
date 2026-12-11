@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Prints a macOS crash report's cause and the crashing thread's frames (CI shows it when a test crashes)."""
 import json
 import sys

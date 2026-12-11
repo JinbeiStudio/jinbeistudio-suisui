@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: MIT */
-/* Suisui session: see include/suisui_session.h. MIT licence. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Suisui session: see include/suisui_session.h. */
 #include <dispatch/dispatch.h>
 #include <dlfcn.h>
 #include <libgen.h>

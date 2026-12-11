@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 // Unpacks a Dolby Vision tunnel frame (8-bit BGRA carrying 12-bit IPT-PQ-c2 4:2:2, CB1/ETSI layout) back to RGB and
 // writes a 960x540 PNG, to check by eye whether a packer produced the right picture.
 // Usage: untunnel <frame.bgra> <out.png> [--swap] (swap P/T order)

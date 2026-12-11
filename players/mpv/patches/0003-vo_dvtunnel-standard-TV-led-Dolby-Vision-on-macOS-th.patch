@@ -1,4 +1,4 @@
-From d41de533932df10e21baa900ec9d703188b25619 Mon Sep 17 00:00:00 2001
+From 1d4fc81a25d9fcb43842669a986b4198a28940aa Mon Sep 17 00:00:00 2001
 From: JinbeiStudio <62211509+JinbeiStudio@users.noreply.github.com>
 Date: Fri, 11 Dec 2026 15:02:17 +0100
 Subject: [PATCH 3/3] vo_dvtunnel: standard (TV-led) Dolby Vision on macOS
@@ -18,14 +18,14 @@ Suisui checkout>.
  create mode 100644 video/out/vo_dvtunnel.c
 
 diff --git a/meson.build b/meson.build
-index b15f310306..c6c5f7ce9a 100644
+index b15f310306..2a0988280b 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -442,6 +442,17 @@ if features['cocoa']
      main_fn_source = files('osdep/main-fn-mac.c')
  endif
  
-+# Suisui: TV-led Dolby Vision output through the display chip (github.com/JinbeiStudio/suisui). suisui-dir is a built
++# Suisui: TV-led Dolby Vision output through the display chip (github.com/JinbeiStudio/jinbeistudio-suisui). suisui-dir is a built
 +# Suisui checkout: its include/ headers and build/libsuisui.dylib; engines and plug-ins load from beside that library.
 +suisui_dir = get_option('suisui-dir')
 +features += {'dvtunnel': features['cocoa'] and suisui_dir != ''}
@@ -72,12 +72,12 @@ index c90a55cc4c..6d22b8bf9f 100644
      // should not be auto-selected
 diff --git a/video/out/vo_dvtunnel.c b/video/out/vo_dvtunnel.c
 new file mode 100644
-index 0000000000..54763a890d
+index 0000000000..a8501ff672
 --- /dev/null
 +++ b/video/out/vo_dvtunnel.c
 @@ -0,0 +1,329 @@
 +/*
-+ * Standard (TV-led) Dolby Vision on macOS through Suisui (https://github.com/JinbeiStudio/suisui): each decoded frame
++ * Standard (TV-led) Dolby Vision on macOS through Suisui (https://github.com/JinbeiStudio/jinbeistudio-suisui): each decoded frame
 + * and its Dolby Vision metadata go to a Suisui session, which packs them into the HDMI tunnel and shows them on the
 + * external display through the display chip, bypassing WindowServer, one per refresh. This file only maps mpv's frames
 + * and subtitles to Suisui's; everything else lives in libsuisui.

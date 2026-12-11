@@ -40,7 +40,7 @@ cat > $out/README.md <<README
 libmpv with Suisui's TV-led Dolby Vision output (\`--vo=dvtunnel\`), for apps that embed mpv. Copy \`lib/\` into the
 app's \`Contents/Frameworks\` (every library finds the others beside it), load \`suisui.lua\` as an mpv script, and use
 the headers in \`include/\`. Suisui finds its engine, overlay, cover and mode switcher beside \`libsuisui.dylib\`.
-See https://github.com/JinbeiStudio/suisui for options and the supported profiles.
+See https://github.com/JinbeiStudio/jinbeistudio-suisui for options and the supported profiles.
 README
 (cd $root/dist && ditto -c -k --keepParent $name $name.zip)
 echo "packaged $root/dist/$name.zip"

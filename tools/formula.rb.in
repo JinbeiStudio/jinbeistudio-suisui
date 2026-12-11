@@ -2,7 +2,7 @@
 # Written by tools/formula.py for each release; don't edit by hand.
 class MpvSuisui < Formula
   desc "mpv with Suisui: standard (TV-led) Dolby Vision from a Mac to the TV"
-  homepage "https://github.com/JinbeiStudio/suisui"
+  homepage "https://github.com/JinbeiStudio/jinbeistudio-suisui"
   url "@URL@"
   sha256 "@SHA256@"
   version "@VERSION@"
@@ -58,7 +58,7 @@ class MpvSuisui < Formula
   def caveats
     <<~EOS
       Suisui switches the TV to Dolby Vision and plays through it. Options: --script-opts=suisui-mode=...
-      See https://github.com/JinbeiStudio/suisui for what is supported.
+      See https://github.com/JinbeiStudio/jinbeistudio-suisui for what is supported.
     EOS
   end
 

@@ -8,9 +8,9 @@ Suisui rebuilds each frame exactly, packs it with its Dolby Vision metadata into
 hands it to the Mac's display controller without going through macOS's compositor, so the TV decodes the film itself.
 [How it works](docs/how-it-works.md).
 
-> **Status: early.** This version is verified by its automated tests (below), which run without a TV. Earlier builds
-> were seen working on a MacBook Air (M1) with an LG C4. Suisui uses private macOS interfaces, so a macOS update may
-> break it. Reports from other Macs and TVs are welcome.
+> **Status: early.** Tested on TV with a MacBook Air (M1) and an LG C4, and checked by automated tests (below) that run
+> without a TV. Suisui uses private macOS interfaces, so a macOS update may break it. Reports from other Macs and TVs
+> are welcome.
 
 ## Dolby Vision profiles
 

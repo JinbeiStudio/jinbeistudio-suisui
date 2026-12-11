@@ -1,8 +1,9 @@
 # Releases on a version tag (v*): builds everything, runs every test, packages the libmpv kits (official mpv, and
-# AIOStreams' mpv for its app), plays each kit on a fresh machine that never built anything, then attaches them to a
-# GitHub release, and writes the Homebrew formula (tools/formula.py), installs it from source and tests it before
-# committing it to main. A kit that couldn't be played there (no GPU on the machine) makes the release a draft, to be
-# verified on a Mac with `SUISUI_KIT=<unzipped kit> tests/run.sh kit` before publishing.
+# AIOStreams' mpv for its app), plays each kit on a fresh machine that never built anything, writes the Homebrew formula
+# (tools/formula.py), builds it from source as a user would, makes its bottle (the prebuilt install, so users don't
+# compile) and checks the bottle installs and runs, then attaches kits, bottle and formula to a GitHub release. A kit
+# that couldn't be played there (no GPU on the machine) makes the release a draft, to be verified on a Mac with
+# `SUISUI_KIT=<unzipped kit> tests/run.sh kit` before publishing; publishing it puts the formula on main.
 name: Release
 on:
   push:
@@ -75,16 +76,39 @@ jobs:
       - uses: actions/checkout@v4
       - run: git clone -q https://github.com/CroqueMr/CB1.git engines/cb1/CB1 && git -C engines/cb1/CB1 checkout -q $(cat engines/cb1/CB1.pin)
       - run: python3 tools/formula.py "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
-      - name: Install from source and test, as a user would
+      - name: Build from source as a user would, test, and make the bottle
         run: |
           brew tap-new --no-git local/suisui
-          cp Formula/mpv-suisui.rb "$(brew --repository local/suisui)/Formula/"
-          brew install --build-from-source local/suisui/mpv-suisui
+          tap="$(brew --repository local/suisui)"
+          cp Formula/mpv-suisui.rb "$tap/Formula/"
+          brew install --build-bottle local/suisui/mpv-suisui
           brew test local/suisui/mpv-suisui
+          brew bottle --json --root-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" local/suisui/mpv-suisui
+          brew bottle --merge --write --no-commit ./*.bottle.json
+          cp "$tap/Formula/mpv-suisui.rb" Formula/
+      - name: The bottle installs and plays its part
+        run: |
+          brew uninstall --ignore-dependencies local/suisui/mpv-suisui
+          brew install ./*.bottle.tar.gz
+          brew test local/suisui/mpv-suisui
+          "$(brew --prefix)/bin/mpv" --vo=help | grep -q dvtunnel
+      - name: Name the bottle as the formula downloads it
+        run: |
+          mkdir bottles
+          python3 - ./*.bottle.json <<'PY'
+          import json, os, sys
+          for j in sys.argv[1:]:
+              for f in json.load(open(j)).values():
+                  for t in f["bottle"]["tags"].values():
+                      os.rename(t["local_filename"], os.path.join("bottles", t["filename"]))
+          PY
+          ls bottles
       - uses: actions/upload-artifact@v4
         with:
           name: formula
-          path: Formula/mpv-suisui.rb
+          path: |
+            Formula/mpv-suisui.rb
+            bottles/
 
   release:
     needs: [verify, formula]
@@ -97,20 +121,24 @@ jobs:
           ref: main
       - uses: actions/download-artifact@v4
         with:
-          name: formula
-          path: Formula
-      - name: Commit the formula to main
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/mpv-suisui.rb
-          git diff --cached --quiet || { git commit -qm "Formula: mpv-suisui $GITHUB_REF_NAME"; git push -q; }
-      - uses: actions/download-artifact@v4
-        with:
           name: kits
           path: kits
+      - uses: actions/download-artifact@v4
+        with:
+          name: formula
+          path: formula
+      # The formula and its bottle travel with the release; a draft's files can't be downloaded, so the formula reaches
+      # main only once the release is public (here when verified, otherwise publish-formula.yml when it's published).
       - env:
           GH_TOKEN: ${{ github.token }}
           DRAFT: ${{ needs.verify.outputs.verified == '1' && '' || '--draft' }}
         run: |
-          gh release create "$GITHUB_REF_NAME" kits/*.zip --repo "$GITHUB_REPOSITORY" --generate-notes $DRAFT
+          gh release create "$GITHUB_REF_NAME" kits/*.zip formula/bottles/* formula/Formula/mpv-suisui.rb \
+            --repo "$GITHUB_REPOSITORY" --generate-notes $DRAFT
+      - if: needs.verify.outputs.verified == '1'
+        run: |
+          cp formula/Formula/mpv-suisui.rb Formula/ 2>/dev/null || { mkdir -p Formula && cp formula/Formula/mpv-suisui.rb Formula/; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/mpv-suisui.rb
+          git diff --cached --quiet || { git commit -qm "Formula: mpv-suisui $GITHUB_REF_NAME"; git push -q; }

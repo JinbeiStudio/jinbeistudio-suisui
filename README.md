@@ -76,7 +76,7 @@ and an optional **overlay** plug-in draws an app's own interface over the film. 
 
 ## Install
 
-With [Homebrew](https://brew.sh), mpv with Suisui, built from source (replaces Homebrew's `mpv`):
+With [Homebrew](https://brew.sh), mpv with Suisui, prebuilt by the release (replaces Homebrew's `mpv`):
 
 ```sh
 brew tap jinbeistudio/suisui https://github.com/JinbeiStudio/jinbeistudio-suisui

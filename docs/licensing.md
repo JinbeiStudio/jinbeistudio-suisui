@@ -2,7 +2,7 @@
 
 | Part | Licence | Why |
 | --- | --- | --- |
-| `core/`, `include/`, `overlays/`, `tests/`, `research/`, scripts, docs | MIT (`LICENSE`) | Our own code; players of any licence can use it |
+| `core/`, `include/`, `overlays/`, `tests/`, `research/`, scripts, docs | MIT (`LICENSE`) | Suisui's own code; players of any licence can use it |
 | `engines/cb1/` | GPL-2.0-or-later (`engines/cb1/COPYING`) | The engine compiles CB1's sources, which are GPL-2.0-or-later |
 | `players/mpv/patches/` | GPL-2.0-or-later (`players/mpv/COPYING`) | Changes to mpv, under mpv's own terms |
 

@@ -114,7 +114,7 @@ Dolby Vision films play TV-led (or low-latency on a TV without TV-led); other fi
 | `enabled=` | `yes` | `no` plays Dolby Vision films as mpv usually does |
 | `output=` | `auto` | `auto`: TV-led if the TV offers it, else low-latency; `tvled` or `lldv` to choose |
 | `lldv_peak=` | the TV's | low-latency target in nits (read from the TV's EDID; 1000 if it can't be read) |
-| `lldv_curve=` | `bt.2390` | mpv's tone mapping in low-latency (closest to the LG C4's own Dolby Vision playback in our comparisons) |
+| `lldv_curve=` | `bt.2390` | mpv's tone mapping in low-latency (closest to the LG C4's own Dolby Vision playback in frame comparisons) |
 
 ## Integration
 

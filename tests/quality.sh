@@ -12,7 +12,7 @@ WARN=(-std=gnu11 -Wall -Wextra -Wno-unused-parameter -Werror -Iinclude)
 step "compiler warnings"
 clang $WARN -Icore -fsyntax-only core/suisui_display.c core/suisui_session.c || bad "core"
 clang -fobjc-arc -Wall -Werror -Iinclude -fsyntax-only overlays/webkit/suisui_webkit.m || bad "webkit overlay"
-clang -fobjc-arc -Wall -Werror -fsyntax-only core/cover.m core/mode.m || bad "cover / mode tool"
+clang -fobjc-arc -Wall -Werror -Icore -fsyntax-only core/cover.m core/mode.m || bad "cover / mode tool"
 clang $WARN -Icore -fsyntax-only tests/unit/*.c || bad "unit tests"
 
 step "static analyzer"

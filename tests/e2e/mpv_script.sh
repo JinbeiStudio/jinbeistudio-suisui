@@ -1,20 +1,58 @@
 #!/bin/zsh
 # End to end: players/mpv/suisui.lua sends a Dolby Vision film to --vo=dvtunnel on its own, switches the TV's mode at
-# the film's frame rate before the first frame and back after it, and leaves other files alone. The mode program is a
-# stand-in that only records its arguments. Usage: mpv_script.sh <mpv> <dv clip> <non-dv clip>. MIT licence.
+# the film's frame rate before the first frame and back after it, and leaves other files alone. When the TV offers
+# only low-latency Dolby Vision (or output=lldv), mpv maps the film to the TV's target with bt.2390 instead, the target
+# stays pinned, and everything is restored after. The mode program is a stand-in that records its arguments and
+# answers `info` as each case needs. Usage: mpv_script.sh <mpv> <dv clip> <non-dv clip>. MIT licence.
 set -uo pipefail
 mpv=$1 dv=$2 plain=$3
 [[ -x $mpv ]] || { echo "mpv not built (players/mpv/build.sh)"; exit 77; }
 [[ -f $dv && -f $plain ]] || { echo "clips missing"; exit 77; }
 dir=$(mktemp -d)
-printf '#!/bin/sh\necho "$*" >> %s/modes\n' $dir > $dir/mode && chmod +x $dir/mode
+printf '#!/bin/sh\necho "$*" >> %s/modes\n[ "$1" = info ] && cat %s/info\nexit 0\n' $dir $dir > $dir/mode && chmod +x $dir/mode
 script=${0:A:h:h:h}/players/mpv/suisui.lua
-run() { $mpv --no-config --script=$script --script-opts=suisui-mode=$dir/mode --dvtunnel-headless \
-          --ao=null --vo=null --length=1 $1 2>&1; }
+# Prints mpv's mapping while the film plays (after an app-like rewrite of target-peak) and once it has ended.
+cat > $dir/probe.lua <<'LUA'
+mp.add_timeout(0.3, function() mp.set_property("target-peak", "400") end)
+mp.add_timeout(0.6, function() print("during: " .. mp.get_property("target-peak") .. " " .. mp.get_property("tone-mapping")) end)
+mp.register_event("shutdown", function() print("after: " .. mp.get_property("target-peak") .. " " .. mp.get_property("tone-mapping")) end)
+LUA
+run() { # clip [script-opts]
+  $mpv --no-config --script=$script --script=$dir/probe.lua --script-opts=suisui-mode=$dir/mode${2:+,$2} \
+    --dvtunnel-headless --ao=null --vo=null --length=1 $1 2>&1; }
+switches() { cat $dir/modes 2>/dev/null | tr '\n' '|'; rm -f $dir/modes; }
+
+# A TV offering TV-led: the film goes to the dvtunnel output.
+printf 'dolbytv yes\ndolby yes\npeak 1037\n' > $dir/info
 log=$(run $dv)
 echo $log | grep -q "Dolby Vision tunnel output" || { echo "the film didn't go to the dvtunnel output"; echo $log | tail -5; exit 1; }
-[[ "$(cat $dir/modes)" == $'dolbytv 24.000\nback' ]] || { echo "mode switches: $(cat $dir/modes | tr '\n' '|')"; exit 1; }
-rm -f $dir/modes
+[[ $(switches) == 'info|dolbytv 24.000|back|' ]] || { echo "TV-led mode switches wrong"; exit 1; }
+
+# A TV offering only low-latency: mpv maps to its EDID target with bt.2390, pinned, then restored.
+printf 'dolbytv no\ndolby yes\npeak 1037.4\n' > $dir/info
+log=$(run $dv)
+echo $log | grep -q "Dolby Vision tunnel output" && { echo "low-latency went to the dvtunnel output"; exit 1; }
+echo $log | grep -q "mapped by mpv to 1037 nits with bt.2390" || { echo "low-latency not set up"; echo $log | tail -5; exit 1; }
+echo $log | grep -q "during: 1037.* bt.2390" || { echo "target not pinned: $(echo $log | grep during)"; exit 1; }
+echo $log | grep -q "after: auto auto" || { echo "not restored: $(echo $log | grep after)"; exit 1; }
+[[ $(switches) == 'info|dolby 24.000|back|' ]] || { echo "low-latency mode switches wrong"; exit 1; }
+
+# output=lldv on a TV offering both, with a chosen target.
+printf 'dolbytv yes\ndolby yes\npeak 1037\n' > $dir/info
+log=$(run $dv suisui-output=lldv,suisui-lldv_peak=600)
+echo $log | grep -q "mapped by mpv to 600 nits" || { echo "output=lldv / lldv_peak ignored"; echo $log | tail -3; exit 1; }
+[[ $(switches) == 'info|dolby 24.000|back|' ]] || { echo "output=lldv mode switches wrong"; exit 1; }
+
+# No EDID target: 1000 nits. No Dolby Vision mode at all: nothing switched, mpv as usual.
+printf 'dolbytv no\ndolby yes\nedid unavailable\n' > $dir/info
+log=$(run $dv)
+echo $log | grep -q "mapped by mpv to 1000 nits" || { echo "no fallback target"; exit 1; }
+switches >/dev/null
+printf 'dolbytv no\ndolby no\n' > $dir/info
+log=$(run $dv)
+echo $log | grep -qE "Dolby Vision tunnel output|mapped by mpv" && { echo "switched on a TV without Dolby Vision"; exit 1; }
+[[ $(switches) == 'info|' ]] || { echo "mode switched on a TV without Dolby Vision"; exit 1; }
+printf 'dolbytv yes\ndolby yes\n' > $dir/info
 # Sound passed through: the script picks display-vdrop, as display-resample can't resample it.
 eac3=${dv:h}/p81-2160-eac3.mkv
 if [[ -f $eac3 ]]; then
@@ -27,4 +65,4 @@ log=$(run $plain)
 echo $log | grep -q "Dolby Vision tunnel output" && { echo "a file without Dolby Vision went to the dvtunnel output"; exit 1; }
 [[ ! -f $dir/modes ]] || { echo "the mode was switched for a file without Dolby Vision"; exit 1; }
 rm -rf $dir
-echo "film TV-led with the switch and the switch back; plain file untouched"
+echo "TV-led with its switches; low-latency mapped to the TV target, pinned and restored; no switch without Dolby Vision; plain file untouched"

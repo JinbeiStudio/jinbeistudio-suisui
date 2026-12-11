@@ -50,6 +50,8 @@ for g in $groups; do
       check session $out/session_test $out/libfake-engine.dylib $out/libfake-overlay.dylib
       build clang $CFLAGS $SAN -I$root/core -o $out/display_pick_test unit/display_pick_test.c
       check display-pick $out/display_pick_test
+      build clang $CFLAGS $SAN -I$root/core -o $out/edid_dv_test unit/edid_dv_test.c
+      check edid-dv $out/edid_dv_test
       ;;
     engine)
       P=$root/engines/cb1/prefix

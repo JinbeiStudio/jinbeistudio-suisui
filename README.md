@@ -1,11 +1,11 @@
 # Suisui
 
-Suisui, by Jinbei Studio, brings **TV-led Dolby Vision** to Apple silicon Macs: the TV's own Dolby Vision processing, as from an Apple
-TV or a Blu-ray player, over HDMI, with System Integrity Protection on.
+Suisui, by Jinbei Studio, brings **TV-led Dolby Vision** to Apple silicon Macs: the TV's own Dolby Vision processing,
+as from an Apple TV or a Blu-ray player, over HDMI, with System Integrity Protection on.
 
-macOS only offers player-led (low-latency) Dolby Vision, where the Mac maps the picture itself. Suisui rebuilds each
-frame exactly, packs it with its Dolby Vision metadata into the HDMI Dolby Vision tunnel, and hands it to the Mac's
-display controller without going through macOS's compositor, so the TV decodes the film itself.
+Out of the box, a Mac sends HDR10 to a TV: its display driver has Dolby Vision modes, but nothing in macOS feeds them.
+Suisui rebuilds each frame exactly, packs it with its Dolby Vision metadata into the HDMI Dolby Vision tunnel, and
+hands it to the Mac's display controller without going through macOS's compositor, so the TV decodes the film itself.
 [How it works](docs/how-it-works.md).
 
 > **Status: early.** This version is verified by its automated tests (below), which run without a TV. Earlier builds
@@ -46,6 +46,7 @@ display controller without going through macOS's compositor, so the TV decodes t
 | Pause | A paused picture follows new subtitles, messages and controls | end-to-end, unit tests |
 | Seek, dropped frames | The picture on screen is never overwritten | unit tests |
 | TV mode | Switched to Dolby Vision at the film's rate before the first frame, and back at the end | end-to-end (stand-in switcher) |
+| Low-latency Dolby Vision | For TVs and projectors without TV-led (or `output=lldv`): mpv maps the film to the TV's own target, read from its EDID, with `bt.2390` | end-to-end (stand-in switcher), unit tests (EDID) |
 | Lip sync | The player knows when each frame reaches the screen | unit and end-to-end tests |
 | An app's own controls (web page) | Drawn over the film, only when they change | overlay tests |
 
@@ -69,7 +70,7 @@ and an optional **overlay** plug-in draws an app's own interface over the film. 
 
 ## What you need
 
-- An Apple silicon Mac whose HDMI output offers a Dolby Vision mode for your TV (System Settings → Displays).
+- An Apple silicon Mac whose HDMI output offers a Dolby Vision mode for your TV (`suisui-mode info` lists them).
 - A Dolby Vision TV.
 - To build: [Homebrew](https://brew.sh) and the Xcode command-line tools (`xcode-select --install`).
 
@@ -102,7 +103,7 @@ folder (`~/.config/mpv/scripts/`), then play as usual:
 players/mpv/mpv/build/mpv film.mkv
 ```
 
-Dolby Vision films play TV-led; other files play as usual. Options in `~/.config/mpv/script-opts/suisui.conf`:
+Dolby Vision films play TV-led (or low-latency on a TV without TV-led); other files play as usual. Options in `~/.config/mpv/script-opts/suisui.conf`:
 
 | Option | Default | |
 | --- | --- | --- |
@@ -111,6 +112,9 @@ Dolby Vision films play TV-led; other files play as usual. Options in `~/.config
 | `subtitle_hold=` | `yes` | keep the TV's full-frame area while subtitles are on, instead of switching at every line |
 | `gui_nits=` | 203 | white of subtitles and controls, in nits |
 | `enabled=` | `yes` | `no` plays Dolby Vision films as mpv usually does |
+| `output=` | `auto` | `auto`: TV-led if the TV offers it, else low-latency; `tvled` or `lldv` to choose |
+| `lldv_peak=` | the TV's | low-latency target in nits (read from the TV's EDID; 1000 if it can't be read) |
+| `lldv_curve=` | `bt.2390` | mpv's tone mapping in low-latency (closest to the LG C4's own Dolby Vision playback in our comparisons) |
 
 ## Integration
 
@@ -149,6 +153,8 @@ TV can show is in [the TV checklist](docs/tv-checklist.md).
   (Mac mini, Mac Studio), the HDMI port sits on the main display controller rather than the external one: Suisui uses
   it when no external one has a screen (the log names the one used, `dcp` or `dcpext`), but this hasn't run on one
   yet. A USB-C to HDMI adapter takes the path tested here.
+- Low-latency Dolby Vision: the TV's target is read from its EDID through macOS's description of the display; this
+  hasn't been checked with a TV plugged in yet (if it can't be read, 1000 nits, or set `lldv_peak=`).
 - macOS keeps drawing its own desktop; a black cover window keeps it off the TV during a film. Other apps showing
   windows on the TV's screen can disturb playback.
 - Conversions (HDR10 or HDR10+ to Dolby Vision) are not available: CB1's are tied to Linux graphics.

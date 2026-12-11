@@ -49,20 +49,27 @@ class MpvSuisui < Formula
            "players/mpv/mpv/build/mpv", "build/libsuisui.dylib", "build/libsuisui-cb1.dylib",
            "build/libsuisui-webkit.dylib", "build/suisui-cover", "build/suisui-mode"
     pkgshare.install "players/mpv/suisui.lua"
+    # The script asks suisui-mode what the TV offers; apps started from Finder don't have Homebrew on their PATH.
     (bin/"mpv").write <<~SH
       #!/bin/bash
-      exec "#{libexec}/mpv" --script="#{pkgshare}/suisui.lua" "$@"
+      exec "#{libexec}/mpv" --script="#{pkgshare}/suisui.lua" --script-opts-append=suisui-mode="#{libexec}/suisui-mode" "$@"
     SH
+    bin.install_symlink libexec/"suisui-mode"
   end
 
   def caveats
     <<~EOS
-      Suisui switches the TV to Dolby Vision and plays through it. Options: --script-opts=suisui-mode=...
-      See https://github.com/JinbeiStudio/jinbeistudio-suisui for what is supported.
+      Dolby Vision films play TV-led through Suisui (or low-latency on TVs without TV-led).
+      `suisui-mode info` shows what your TV offers. Options go in ~/.config/mpv/script-opts/suisui.conf
+      (output=auto|tvled|lldv, screen=, hwdec=, ...): see https://github.com/JinbeiStudio/jinbeistudio-suisui
     EOS
   end
 
   test do
     assert_match "dvtunnel", shell_output("#{bin}/mpv --vo=help")
+    # The engine's libplacebo needs its shader compiler and Dolby Vision parser.
+    links = shell_output("otool -L #{libexec}/libplacebo.372.dylib")
+    %w[libshaderc_shared liblcms2 libdovi].each { |lib| assert_match lib, links }
+    assert_match(/dolbytv (yes|no)/, shell_output("#{bin}/suisui-mode info"))
   end
 end

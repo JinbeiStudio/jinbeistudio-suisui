@@ -82,7 +82,7 @@ static int print_info(id ext) {
     lldv |= [colorMode(m) isEqual:@"DolbyVisionLowLatency"];
   }
   printf("dolbytv %s\ndolby %s\n", tvled ? "yes" : "no", lldv ? "yes" : "no");
-  NSData *edid = edid_of(ext);
+  NSData *edid = ext ? edid_of(ext) : nil;
   struct suisui_edid_dv dv = suisui_edid_dolby(edid.bytes, edid.length);
   if (dv.has_target) printf("peak %.0f\nmin %.5f\n", suisui_pq_nits(dv.max_pq), suisui_pq_nits(dv.min_pq));
   else printf("edid %s\n", !edid ? "unavailable" : dv.found ? "dolby block without a target" : "no dolby block");
@@ -95,8 +95,8 @@ int main(int argc, char **argv) { @autoreleasepool {
   [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   NSString *state = [dir stringByAppendingPathComponent:@"saved-mode.plist"];
   id ext = external();
+  if (!strcmp(argv[1], "info")) return print_info(ext);   // with no TV: both modes "no"
   if (!ext) { puts("no external display"); return 1; }
-  if (!strcmp(argv[1], "info")) return print_info(ext);
   id current = [ext valueForKey:@"currentMode"];
 
   if (!strcmp(argv[1], "back")) {

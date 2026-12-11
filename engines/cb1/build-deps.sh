@@ -65,7 +65,11 @@ cd $src/libplacebo
 [[ -d $here/pydeps/jinja2 ]] || py -m pip install -q --target $here/pydeps 'jinja2==3.1.6' 'markupsafe==3.0.3'
 mkdir -p 3rdparty/jinja/src 3rdparty/markupsafe/src
 cp -R $here/pydeps/jinja2 3rdparty/jinja/src/ && cp -R $here/pydeps/markupsafe 3rdparty/markupsafe/src/
-PKG_CONFIG_PATH=$prefix/lib/pkgconfig quiet meson setup build --prefix=$prefix --buildtype=release \
+# Homebrew's libraries stay visible (a Homebrew build doesn't search them by default), and the ones the engine needs are
+# required, so a missing one stops the build instead of being silently left out.
+hb=${HOMEBREW_PREFIX:-$(brew --prefix)}
+PKG_CONFIG_PATH=$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$hb/lib/pkgconfig \
+  quiet meson setup build --prefix=$prefix --buildtype=release -D{shaderc,lcms,libdovi}=enabled \
   -Dcpp_args=-I${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/fast_float/include \
   -Dvulkan=enabled -Dopengl=disabled -Dd3d11=disabled -Ddemos=false -Dtests=false -Dxxhash=disabled \
   -Dvulkan-registry=${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/vulkan-headers/share/vulkan/registry/vk.xml

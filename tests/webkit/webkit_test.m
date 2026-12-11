@@ -105,15 +105,17 @@ int main(int argc, char **argv) { @autoreleasepool {
     pixel(o, 0.02, 0.02, px);
     assert(!px[0] && !px[1] && !px[2] && !px[3]);
 
-    // One snapshot per change of the page (a tick a second), not a stream of them.
+    // One snapshot per change of the page, not a stream of them: counted against the page's own ticks, since slow
+    // virtual Macs tick far less than once a second.
     snapshots = 0;
     uint64_t g0 = generation(o);
+    int t0 = eval(v, @"t.textContent").intValue;
     spin(4);
     uint64_t g1 = generation(o);
-    // About four ticks; slow virtual Macs deliver fewer, so the floor only checks the page is live.
-    printf("snapshots in 4 s: %d, new pictures: %llu\n", snapshots, (unsigned long long)(g1 - g0));
-    assert(snapshots >= 2 && snapshots <= 6);
-    assert(g1 - g0 >= 2);
+    int ticks = eval(v, @"t.textContent").intValue - t0;
+    printf("in 4 s: %d ticks, %d snapshots, %llu new pictures\n", ticks, snapshots, (unsigned long long)(g1 - g0));
+    assert(ticks >= 1 && g1 - g0 >= 1);               // the page is live and its changes reach the overlay
+    assert(snapshots <= ticks + 2);                   // a periodic check may add one or two, never a stream
     // The changed part is the counter, near the bottom left, not the whole picture.
     size_t stride;
     uint64_t gen;

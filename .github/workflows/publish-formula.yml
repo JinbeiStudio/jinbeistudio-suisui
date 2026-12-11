@@ -1,5 +1,5 @@
 # When a release is published (a draft made public after its kits were checked on a Mac), its Homebrew formula, which
-# points at the release's bottle, goes to main, so `brew install mpv-suisui` picks it up.
+# points at the release's bottle, goes to main, so `brew install jinbeistudio/suisui/mpv-suisui` picks it up.
 name: Publish formula
 on:
   release:

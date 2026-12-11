@@ -89,6 +89,8 @@ jobs:
       - name: The bottle installs and plays its part
         run: |
           brew uninstall --ignore-dependencies local/suisui/mpv-suisui
+          # Homebrew 7 loads non-official taps only once trusted (users' `brew install tap/name` does it for them).
+          brew trust --tap local/suisui
           brew install ./*.bottle.tar.gz
           brew test local/suisui/mpv-suisui
           "$(brew --prefix)/bin/mpv" --vo=help | grep -q dvtunnel

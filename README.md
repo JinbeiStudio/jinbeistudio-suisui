@@ -80,7 +80,7 @@ With [Homebrew](https://brew.sh), mpv with Suisui, prebuilt by the release (repl
 
 ```sh
 brew tap jinbeistudio/suisui https://github.com/JinbeiStudio/jinbeistudio-suisui
-brew install mpv-suisui
+brew install jinbeistudio/suisui/mpv-suisui   # the full name also tells Homebrew to trust this tap
 ```
 
 For apps that embed mpv, each [release](https://github.com/JinbeiStudio/jinbeistudio-suisui/releases) has a libmpv kit: libmpv with

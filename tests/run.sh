@@ -16,7 +16,10 @@ check() { # name command...
   local name=$1; shift
   local log=$out/$name.log
   "$@" > $log 2>&1
-  case $? in
+  local r=$?
+  (( r > 128 )) && echo "killed by signal $((r - 128))" >> $log
+  (( r != 0 && r != 77 )) && echo "exit status $r" >> $log
+  case $r in
     0) passed=$((passed + 1)); echo "  ok    $name" ;;
     77) skipped=$((skipped + 1)); echo "  skip  $name ($(tail -1 $log))" ;;
     *) failed+=($name); echo "  FAIL  $name"; sed 's/^/        /' $log | tail -25 ;;

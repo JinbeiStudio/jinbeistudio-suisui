@@ -32,6 +32,12 @@ jobs:
       - run: ./build.sh
       - run: players/mpv/build.sh
       - run: tests/run.sh
+      - name: What the GPU and crashes say
+        if: failure()
+        run: |
+          system_profiler SPDisplaysDataType | head -20 || true
+          MVK_CONFIG_LOG_LEVEL=3 build/test/engine_test build/libsuisui-cb1.dylib tests/references/engine-cb1.sha256 2>&1 | tail -30 || true
+          for f in ~/Library/Logs/DiagnosticReports/*.ips; do [ -f "$f" ] && head -c 3000 "$f" && echo; done 2>/dev/null | head -120 || true
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

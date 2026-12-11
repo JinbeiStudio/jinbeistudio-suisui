@@ -10,5 +10,5 @@ clang $FLAGS -dynamiclib -install_name @rpath/libsuisui.dylib -o $OUT/libsuisui.
   -framework IOKit -framework IOSurface -framework CoreGraphics -framework CoreFoundation \
   -F/System/Library/PrivateFrameworks -framework IOMobileFramebuffer
 clang -O2 -Wall -fobjc-arc -o $OUT/suisui-cover cover.m -framework Cocoa
-clang -O2 -Wall -fobjc-arc -o $OUT/suisui-mode mode.m -framework Foundation -framework QuartzCore
+clang -O2 -Wall -fobjc-arc -o $OUT/suisui-mode mode.m -framework Foundation -framework QuartzCore -framework CoreGraphics
 echo "core built in $OUT"

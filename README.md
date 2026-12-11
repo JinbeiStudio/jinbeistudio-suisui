@@ -145,8 +145,10 @@ TV can show is in [the TV checklist](docs/tv-checklist.md).
 
 ## Limits
 
-- Tested on one Mac (MacBook Air M1) and one TV (LG C4). Other Macs, notably Mac minis, whose HDMI port may sit on
-  another display controller, are untested.
+- Tested on one Mac (MacBook Air M1) and one TV (LG C4). Other Macs are untested. On a Mac without a built-in screen
+  (Mac mini, Mac Studio), the HDMI port sits on the main display controller rather than the external one: Suisui uses
+  it when no external one has a screen (the log names the one used, `dcp` or `dcpext`), but this hasn't run on one
+  yet. A USB-C to HDMI adapter takes the path tested here.
 - macOS keeps drawing its own desktop; a black cover window keeps it off the TV during a film. Other apps showing
   windows on the TV's screen can disturb playback.
 - Conversions (HDR10 or HDR10+ to Dolby Vision) are not available: CB1's are tied to Linux graphics.

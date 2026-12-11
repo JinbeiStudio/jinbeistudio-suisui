@@ -2,12 +2,24 @@
 // suisui-mode <dolbytv|dolby|hdr10|sdr> <fps> | back: puts the external display in the video's dynamic range at its
 // frame rate, as an Apple TV's "match content" does, then restores the mode saved before the first switch.
 // dolbytv = standard (TV-led) Dolby Vision, the one Suisui needs; dolby = low-latency Dolby Vision.
+#import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 
+static bool has_builtin_screen(void) {
+  CGDirectDisplayID ids[16];
+  uint32_t n = 0;
+  if (CGGetOnlineDisplayList(16, ids, &n)) return true;
+  for (uint32_t i = 0; i < n; i++)
+    if (CGDisplayIsBuiltin(ids[i])) return true;
+  return false;
+}
+
+// The TV: the external display; on a Mac without a built-in screen (Mac mini's HDMI port), the main one.
 static id external(void) {
-  for (id d in [NSClassFromString(@"CADisplay") valueForKey:@"displays"])
+  Class ca = NSClassFromString(@"CADisplay");
+  for (id d in [ca valueForKey:@"displays"])
     if ([[d valueForKey:@"displayType"] intValue] == 1) return d;
-  return nil;
+  return has_builtin_screen() ? nil : [ca valueForKey:@"mainDisplay"];
 }
 
 static NSString *colorMode(id m) { return [[m valueForKey:@"colorMode"] description]; }

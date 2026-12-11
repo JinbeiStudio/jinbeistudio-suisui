@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Suisui display: see include/suisui_display.h. MIT licence. */
 #include "suisui_display.h"
+#include "display_pick.h"
 
 #include <dispatch/dispatch.h>
 #include <fcntl.h>
@@ -116,23 +117,57 @@ static IOSurfaceRef make_surface(bool passthrough)
     return s;
 }
 
+static bool has_builtin_screen(void)
+{
+    CGDirectDisplayID ids[16];
+    uint32_t n = 0;
+    if (CGGetOnlineDisplayList(16, ids, &n))
+        return true; // unknown: never risk the laptop's own panel
+    for (uint32_t i = 0; i < n; i++)
+        if (CGDisplayIsBuiltin(ids[i]))
+            return true;
+    return false;
+}
+
+/* The display controller driving the TV (display_pick.h), named in the log (dcp: main, dcpext: external). */
 static IOMFBRef open_external(struct suisui_display *d)
 {
+    enum { MAX = 8 };
+    io_service_t svc[MAX];
+    struct suisui_controller c[MAX];
+    int n = 0;
     io_iterator_t it;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleCLCD2"), &it))
         return NULL;
     io_service_t s;
-    IOMFBRef fb = NULL;
     while ((s = IOIteratorNext(it))) {
+        if (n == MAX) { IOObjectRelease(s); continue; }
         CFTypeRef ext = IORegistryEntryCreateCFProperty(s, CFSTR("external"), kCFAllocatorDefault, 0);
-        if (ext == kCFBooleanTrue && !fb) {
-            IOReturn r = IOMobileFramebufferOpen(s, mach_task_self(), 0, &fb);
-            if (r) say(d, SUISUI_LOG_ERROR, "opening the external framebuffer failed (0x%x)", r);
-        }
+        // macOS lists the plugged-in screen's attributes on its controller.
+        CFTypeRef attrs = IORegistryEntryCreateCFProperty(s, CFSTR("DisplayAttributes"), kCFAllocatorDefault, 0);
+        c[n] = (struct suisui_controller){.external = ext == kCFBooleanTrue, .attached = attrs != NULL};
         if (ext) CFRelease(ext);
-        IOObjectRelease(s);
+        if (attrs) CFRelease(attrs);
+        svc[n++] = s;
     }
     IOObjectRelease(it);
+    int pick = suisui_pick_controller(c, n, has_builtin_screen());
+    IOMFBRef fb = NULL;
+    if (pick >= 0) {
+        io_name_t chip = "?";
+        io_registry_entry_t parent;
+        if (!IORegistryEntryGetParentEntry(svc[pick], kIOServicePlane, &parent)) {
+            IORegistryEntryGetName(parent, chip);
+            IOObjectRelease(parent);
+        }
+        IOReturn r = IOMobileFramebufferOpen(svc[pick], mach_task_self(), 0, &fb);
+        if (r) say(d, SUISUI_LOG_ERROR, "opening the %s display controller failed (0x%x)", chip, r);
+        else say(d, SUISUI_LOG_INFO, "display controller: %s%s", chip, c[pick].external ? "" : " (main, HDMI port)");
+    } else {
+        say(d, SUISUI_LOG_ERROR, "no display controller with a TV plugged in");
+    }
+    for (int i = 0; i < n; i++)
+        IOObjectRelease(svc[i]);
     return fb;
 }
 

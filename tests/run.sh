@@ -36,6 +36,8 @@ for g in $groups; do
         $root/core/suisui_display.c -framework IOKit -framework IOSurface -framework CoreGraphics \
         -framework CoreFoundation -F/System/Library/PrivateFrameworks -framework IOMobileFramebuffer
       check session $out/session_test $out/libfake-engine.dylib $out/libfake-overlay.dylib
+      build clang $CFLAGS $SAN -I$root/core -o $out/display_pick_test unit/display_pick_test.c
+      check display-pick $out/display_pick_test
       ;;
     engine)
       P=$root/engines/cb1/prefix

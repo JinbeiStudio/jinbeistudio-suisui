@@ -10,10 +10,10 @@ tmp=$(mktemp -d)
 WARN=(-std=gnu11 -Wall -Wextra -Wno-unused-parameter -Werror -Iinclude)
 
 step "compiler warnings"
-clang $WARN -fsyntax-only core/suisui_display.c core/suisui_session.c || bad "core"
+clang $WARN -Icore -fsyntax-only core/suisui_display.c core/suisui_session.c || bad "core"
 clang -fobjc-arc -Wall -Werror -Iinclude -fsyntax-only overlays/webkit/suisui_webkit.m || bad "webkit overlay"
 clang -fobjc-arc -Wall -Werror -fsyntax-only core/cover.m core/mode.m || bad "cover / mode tool"
-clang $WARN -fsyntax-only tests/unit/*.c || bad "unit tests"
+clang $WARN -Icore -fsyntax-only tests/unit/*.c || bad "unit tests"
 
 step "static analyzer"
 for f in core/suisui_display.c core/suisui_session.c; do

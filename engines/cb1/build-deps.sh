@@ -28,10 +28,10 @@ elif [[ $(git -C CB1 rev-parse HEAD) != $pinned ]]; then
 fi
 pin() { py -c "import json,sys;d=json.load(open('CB1/config/dependencies.json'));print(d[sys.argv[1]][sys.argv[2]])" $1 $2; }
 
-# The build stamp: CB1's commit, its lock file and every patch applied (CB1's and ours), so nothing changed isn't rebuilt
-# and anything changed is.
+# The build stamp: CB1's commit, its lock file, every patch applied (CB1's and ours) and where the build sits (its
+# libraries record their own absolute paths), so nothing changed isn't rebuilt and anything changed is.
 cb1_rev() { [[ -d CB1/.git ]] && git -C CB1 rev-parse HEAD || echo $pinned; }
-stamp=$(cb1_rev)-$(cat CB1/config/dependencies.json CB1/patches/*/*.patch(N) patches/*/*.patch(N) |
+stamp=$(cb1_rev)-$( (cat CB1/config/dependencies.json CB1/patches/*/*.patch(N) patches/*/*.patch(N); echo $prefix) |
         shasum -a 256 | cut -c1-12)
 if [[ ${1:-} != --force && -f $prefix/.cb1-stamp && $(cat $prefix/.cb1-stamp) == $stamp ]]; then
   echo "dependencies already built for CB1 $(cb1_rev | cut -c1-7)"; exit 0

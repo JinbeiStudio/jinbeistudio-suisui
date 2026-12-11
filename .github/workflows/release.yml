@@ -22,7 +22,7 @@ jobs:
             engines/cb1/downloads
             engines/cb1/prefix
             engines/cb1/pydeps
-          key: cb1-${{ runner.os }}-${{ hashFiles('engines/cb1/CB1.pin', 'engines/cb1/build-deps.sh', 'engines/cb1/patches/**') }}
+          key: cb1-${{ runner.os }}-${{ github.repository }}-${{ hashFiles('engines/cb1/CB1.pin', 'engines/cb1/build-deps.sh', 'engines/cb1/patches/**') }}
       - run: ./build.sh
       - run: players/mpv/build.sh
       - run: tests/run.sh unit engine webkit e2e

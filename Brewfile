@@ -8,6 +8,7 @@ brew "pkgconf"
 brew "python"
 # CB1's FFmpeg and libplacebo (engines/cb1)
 brew "dav1d"            # AV1 (profile 10) decoding in FFmpeg
+brew "fast_float"       # libplacebo with older compilers (Xcode 16)
 brew "dovi_tool"        # libdovi, for libplacebo's Dolby Vision parsing; also makes the test clips
 brew "little-cms2"
 brew "molten-vk"        # Vulkan on Metal: the engine runs on the GPU through it

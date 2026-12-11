@@ -12,6 +12,7 @@ class MpvSuisui < Formula
   depends_on "ninja" => :build
   depends_on "pkgconf" => :build
   depends_on "python" => :build
+  depends_on "fast_float" => :build
   depends_on "vulkan-headers" => :build
   depends_on arch: :arm64
   depends_on "dav1d"

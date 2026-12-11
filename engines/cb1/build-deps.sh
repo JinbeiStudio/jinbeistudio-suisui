@@ -66,6 +66,7 @@ cd $src/libplacebo
 mkdir -p 3rdparty/jinja/src 3rdparty/markupsafe/src
 cp -R $here/pydeps/jinja2 3rdparty/jinja/src/ && cp -R $here/pydeps/markupsafe 3rdparty/markupsafe/src/
 PKG_CONFIG_PATH=$prefix/lib/pkgconfig quiet meson setup build --prefix=$prefix --buildtype=release \
+  -Dcpp_args=-I${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/fast_float/include \
   -Dvulkan=enabled -Dopengl=disabled -Dd3d11=disabled -Ddemos=false -Dtests=false -Dxxhash=disabled \
   -Dvulkan-registry=${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/vulkan-headers/share/vulkan/registry/vk.xml
 quiet meson compile -C build

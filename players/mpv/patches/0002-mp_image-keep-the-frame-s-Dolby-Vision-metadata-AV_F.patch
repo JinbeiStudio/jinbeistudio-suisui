@@ -1,0 +1,74 @@
+From bea3ac329daadd21480f1a3e9c18030b7e60214c Mon Sep 17 00:00:00 2001
+From: JinbeiStudio <62211509+JinbeiStudio@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 15:02:17 +0100
+Subject: [PATCH 2/3] mp_image: keep the frame's Dolby Vision metadata
+ (AV_FRAME_DATA_DOVI_METADATA) as av_dovi
+
+Output drivers that send Dolby Vision to the display themselves need the metadata as decoded, not only libplacebo's
+mapped form.
+---
+ video/mp_image.c | 6 ++++++
+ video/mp_image.h | 2 ++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/video/mp_image.c b/video/mp_image.c
+index a90c1273c5..0c3f560d96 100644
+--- a/video/mp_image.c
++++ b/video/mp_image.c
+@@ -240,6 +240,7 @@ static void mp_image_destructor(void *ptr)
+     av_buffer_unref(&mpi->icc_profile);
+     av_buffer_unref(&mpi->a53_cc);
+     av_buffer_unref(&mpi->dovi);
++    av_buffer_unref(&mpi->av_dovi);
+     av_buffer_unref(&mpi->film_grain);
+     for (int n = 0; n < mpi->num_ff_side_data; n++)
+         av_buffer_unref(&mpi->ff_side_data[n].buf);
+@@ -375,6 +376,7 @@ struct mp_image *mp_image_new_ref(struct mp_image *img)
+     ref_buffer(&new->icc_profile);
+     ref_buffer(&new->a53_cc);
+     ref_buffer(&new->dovi);
++    ref_buffer(&new->av_dovi);
+     ref_buffer(&new->film_grain);
+ 
+     new->ff_side_data = talloc_memdup(NULL, new->ff_side_data,
+@@ -415,6 +417,7 @@ struct mp_image *mp_image_new_dummy_ref(struct mp_image *img)
+     new->icc_profile = NULL;
+     new->a53_cc = NULL;
+     new->dovi = NULL;
++    new->av_dovi = NULL;
+     new->film_grain = NULL;
+     new->num_ff_side_data = 0;
+     new->ff_side_data = NULL;
+@@ -587,6 +590,7 @@ void mp_image_copy_attributes(struct mp_image *dst, struct mp_image *src)
+     }
+     assign_bufref(&dst->icc_profile, src->icc_profile);
+     assign_bufref(&dst->dovi, src->dovi);
++    assign_bufref(&dst->av_dovi, src->av_dovi);
+     assign_bufref(&dst->film_grain, src->film_grain);
+     assign_bufref(&dst->a53_cc, src->a53_cc);
+ 
+@@ -1208,6 +1212,8 @@ struct mp_image *mp_image_from_av_frame(struct AVFrame *src)
+     AVBufferRef *dovi = NULL;
+     sd = av_frame_get_side_data(src, AV_FRAME_DATA_DOVI_METADATA);
+     if (sd) {
++        dst->av_dovi = av_buffer_ref(sd->buf);
++        MP_HANDLE_OOM(dst->av_dovi);
+ #ifdef PL_HAVE_LAV_DOLBY_VISION
+         const AVDOVIMetadata *metadata = (const AVDOVIMetadata *)sd->buf->data;
+         dst->dovi = dovi = av_buffer_alloc(sizeof(struct pl_dovi_metadata));
+diff --git a/video/mp_image.h b/video/mp_image.h
+index f5c1562815..7f9a6e06dc 100644
+--- a/video/mp_image.h
++++ b/video/mp_image.h
+@@ -124,6 +124,8 @@ typedef struct mp_image {
+     struct AVBufferRef *a53_cc;
+     // Dolby Vision metadata, if any
+     struct AVBufferRef *dovi;
++    // FFmpeg's own AVDOVIMetadata, kept for outputs that serialize it themselves (vo_dvtunnel)
++    struct AVBufferRef *av_dovi;
+     // Film grain data, if any
+     struct AVBufferRef *film_grain;
+     // Other side data we don't care about.
+-- 
+2.41.0
+

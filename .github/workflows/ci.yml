@@ -1,0 +1,39 @@
+# Code quality on every push and pull request; the build and all tests too (tests needing a GPU or a window server
+# report "skip" where the runner has none). None of this replaces docs/tv-checklist.md on a real TV.
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  quality:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install luajit
+      - run: tests/quality.sh
+
+  test:
+    runs-on: macos-15
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew bundle
+      # CB1, FFmpeg and libplacebo take most of the build: kept between runs until the pins or patches change.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            engines/cb1/CB1
+            engines/cb1/downloads
+            engines/cb1/prefix
+            engines/cb1/pydeps
+          key: cb1-${{ runner.os }}-${{ hashFiles('engines/cb1/CB1.pin', 'engines/cb1/build-deps.sh', 'engines/cb1/patches/**') }}
+      - run: ./build.sh
+      - run: players/mpv/build.sh
+      - run: tests/run.sh
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: build/test/*.log

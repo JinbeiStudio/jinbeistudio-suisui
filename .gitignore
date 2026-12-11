@@ -1,0 +1,35 @@
+# Built output
+/build/
+# The developer's own mpv checkout (players/mpv/build.sh fetches its own copy into players/mpv/mpv/)
+/mpv/
+# Transitional link to the old engine folder (the installed app still loads from it)
+/cb1-mac
+/lib/
+# CB1, its pinned FFmpeg/libplacebo sources and their builds (engines/cb1/build-deps.sh)
+engines/cb1/CB1/
+engines/cb1/prefix/
+engines/cb1/src/
+engines/cb1/downloads/
+engines/cb1/pydeps/
+engines/cb1/obj/
+engines/cb1/lib/
+engines/cb1/bin/
+engines/cb1/gen/
+engines/cb1/ffmpeg-include/
+engines/cb1/pkgconfig-ffmpeg/
+engines/cb1/work/
+# Compiled probes (sources are kept)
+research/probes/*
+!research/probes/*.m
+!research/probes/*.c
+!research/probes/*.py
+!research/probes/*.sh
+!research/probes/*.swift
+*.bgra
+*.raw
+.DS_Store
+# Local only: build logs, and raw TV logs (they hold the LAN address and SSH key fingerprints)
+research/*.log
+research/tvlog*.txt
+CLAUDE.local.md
+/dist/

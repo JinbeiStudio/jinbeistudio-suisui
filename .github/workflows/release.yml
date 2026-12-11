@@ -1,0 +1,116 @@
+# Releases on a version tag (v*): builds everything, runs every test, packages the libmpv kits (official mpv, and
+# AIOStreams' mpv for its app), plays each kit on a fresh machine that never built anything, then attaches them to a
+# GitHub release, and writes the Homebrew formula (tools/formula.py), installs it from source and tests it before
+# committing it to main. A kit that couldn't be played there (no GPU on the machine) makes the release a draft, to be
+# verified on a Mac with `SUISUI_KIT=<unzipped kit> tests/run.sh kit` before publishing.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew bundle
+      - uses: actions/cache@v4
+        with:
+          path: |
+            engines/cb1/CB1
+            engines/cb1/downloads
+            engines/cb1/prefix
+            engines/cb1/pydeps
+          key: cb1-${{ runner.os }}-${{ hashFiles('engines/cb1/CB1.pin', 'engines/cb1/build-deps.sh', 'engines/cb1/patches/**') }}
+      - run: ./build.sh
+      - run: players/mpv/build.sh
+      - run: tests/run.sh unit engine webkit e2e
+      - name: Package the libmpv kits
+        run: |
+          for base in mpv aiostreams; do
+            MPV_PIN=$base players/mpv/build.sh --libmpv
+            SUISUI_VERSION=${GITHUB_REF_NAME} MPV_PIN=$base players/mpv/package.sh
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kits
+          path: dist/*.zip
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-test-logs
+          path: build/test/*.log
+
+  verify:
+    needs: build
+    runs-on: macos-15
+    outputs:
+      verified: ${{ steps.kits.outputs.verified }}
+    steps:
+      - uses: actions/checkout@v4
+      # Only what the test clips need: the kits must bring everything else themselves.
+      - run: brew install ffmpeg dovi_tool mkvtoolnix
+      - run: tests/clips/make-clips.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: kits
+          path: dist
+      - id: kits
+        run: |
+          cd dist && for z in *.zip; do ditto -x -k "$z" .; done && cd ..
+          tests/run.sh kit
+          source build/test/summary
+          echo "verified=$(( skipped == 0 ))" >> $GITHUB_OUTPUT
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-logs
+          path: build/test/*.log
+
+  formula:
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone -q https://github.com/CroqueMr/CB1.git engines/cb1/CB1 && git -C engines/cb1/CB1 checkout -q $(cat engines/cb1/CB1.pin)
+      - run: python3 tools/formula.py "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
+      - name: Install from source and test, as a user would
+        run: |
+          brew tap-new --no-git local/suisui
+          cp Formula/mpv-suisui.rb "$(brew --repository local/suisui)/Formula/"
+          brew install --build-from-source local/suisui/mpv-suisui
+          brew test local/suisui/mpv-suisui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: formula
+          path: Formula/mpv-suisui.rb
+
+  release:
+    needs: [verify, formula]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: formula
+          path: Formula
+      - name: Commit the formula to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/mpv-suisui.rb
+          git diff --cached --quiet || { git commit -qm "Formula: mpv-suisui $GITHUB_REF_NAME"; git push -q; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: kits
+          path: kits
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ needs.verify.outputs.verified == '1' && '' || '--draft' }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" kits/*.zip --repo "$GITHUB_REPOSITORY" --generate-notes $DRAFT

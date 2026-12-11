@@ -1,0 +1,14 @@
+#!/bin/zsh
+# Builds core into ../build: libsuisui.dylib (display + session), suisui-cover (hides the desktop on the TV during the
+# film) and suisui-mode (puts the TV in its Dolby Vision mode at the film's frame rate, and back).
+set -euo pipefail
+cd ${0:A:h}
+OUT=${SUISUI_BUILD:-$PWD/../build}
+mkdir -p $OUT
+FLAGS=(-O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -I../include)
+clang $FLAGS -dynamiclib -install_name @rpath/libsuisui.dylib -o $OUT/libsuisui.dylib suisui_display.c suisui_session.c \
+  -framework IOKit -framework IOSurface -framework CoreGraphics -framework CoreFoundation \
+  -F/System/Library/PrivateFrameworks -framework IOMobileFramebuffer
+clang -O2 -Wall -fobjc-arc -o $OUT/suisui-cover cover.m -framework Cocoa
+clang -O2 -Wall -fobjc-arc -o $OUT/suisui-mode mode.m -framework Foundation -framework QuartzCore
+echo "core built in $OUT"

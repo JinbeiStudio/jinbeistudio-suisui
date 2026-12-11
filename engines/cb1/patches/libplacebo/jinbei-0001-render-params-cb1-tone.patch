@@ -1,0 +1,29 @@
+diff --git a/src/include/libplacebo/renderer.h b/src/include/libplacebo/renderer.h
+index 6e18a12..810f70a 100644
+--- a/src/include/libplacebo/renderer.h
++++ b/src/include/libplacebo/renderer.h
+@@ -382,6 +382,10 @@ struct pl_render_params {
+     // Per-picture integer reference. Null preserves existing composition.
+     const struct pl_cb1_dovi_reference *cb1_dovi_reference;
+ 
++    // Jinbei Studio: CB1's player-led tone plan for the main colour mapping (null: libplacebo's own).
++    const struct pl_tone_map_params *cb1_tone_map;
++    float cb1_tone_shape[3];
++
+ #define PL_HAVE_CB1_LLDV_HOST 1
+     // Optional coherent RGBA32F storage output for a full 4K player-led image.
+     pl_buf cb1_lldv_host;
+diff --git a/src/renderer.c b/src/renderer.c
+index 27d4c17..6cee2a9 100644
+--- a/src/renderer.c
++++ b/src/renderer.c
+@@ -2709,6 +2709,9 @@ static void pass_convert_colors(struct pass_state *pass)
+             .prelinearized = prelinearized,
+             .state         = &rr->tone_map_state,
+             .feature_map   = feature_map,
++            .cb1_tone_map  = params->cb1_tone_map,
++            .cb1_tone_shape = {params->cb1_tone_shape[0], params->cb1_tone_shape[1],
++                               params->cb1_tone_shape[2]},
+         ));
+ 
+         if (target->icc)

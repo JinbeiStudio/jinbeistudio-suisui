@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MIT */
+/* What the fake engine records for each pack call; shared by the fake engine and the session's tests. */
+#ifndef SUISUI_TEST_FAKE_H
+#define SUISUI_TEST_FAKE_H
+struct fake_call {
+    double pts;
+    int overlay, changed, dirty[4];
+    unsigned char probe[4];     /* overlay pixel at the probe point */
+    const void *out;            /* the display surface it packed into */
+    int hold;                   /* overlay_hold */
+    double gui_nits;
+};
+#endif

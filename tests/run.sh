@@ -1,0 +1,89 @@
+#!/bin/zsh
+# Runs Suisui's tests: ./run.sh [unit] [engine] [webkit] [e2e] [kit] (all by default). Each test is a program: exit 0 = passed,
+# 77 = skipped (what it needs isn't here: a GPU, a window server, a sample), anything else = failed. Unit tests are built
+# with the address and undefined-behaviour sanitizers. None of this replaces a test on a real TV (docs/tv-checklist.md).
+set -uo pipefail
+cd ${0:A:h}
+root=${PWD:h} out=$root/build/test
+mkdir -p $out
+groups=($@)
+(( $# )) || groups=(unit engine webkit e2e kit)
+passed=0 skipped=0 failed=()
+CFLAGS=(-g -O1 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -I$root/include)
+SAN=(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+
+check() { # name command...
+  local name=$1; shift
+  local log=$out/$name.log
+  "$@" > $log 2>&1
+  case $? in
+    0) passed=$((passed + 1)); echo "  ok    $name" ;;
+    77) skipped=$((skipped + 1)); echo "  skip  $name ($(tail -1 $log))" ;;
+    *) failed+=($name); echo "  FAIL  $name"; sed 's/^/        /' $log | tail -25 ;;
+  esac
+}
+build() { # what it builds is in the log if it fails
+  "$@" > $out/build.log 2>&1 || { echo "build failed: $*"; cat $out/build.log; exit 1; }
+}
+
+for g in $groups; do
+  echo "$g"
+  case $g in
+    unit)
+      build clang $CFLAGS -dynamiclib -o $out/libfake-engine.dylib unit/fake_engine.c
+      build clang $CFLAGS -dynamiclib -o $out/libfake-overlay.dylib unit/fake_overlay.c
+      build clang $CFLAGS $SAN -o $out/session_test unit/session_test.c $root/core/suisui_session.c \
+        $root/core/suisui_display.c -framework IOKit -framework IOSurface -framework CoreGraphics \
+        -framework CoreFoundation -F/System/Library/PrivateFrameworks -framework IOMobileFramebuffer
+      check session $out/session_test $out/libfake-engine.dylib $out/libfake-overlay.dylib
+      ;;
+    engine)
+      P=$root/engines/cb1/prefix
+      if [[ ! -f $root/build/libsuisui-cb1.dylib ]]; then
+        echo "  skip  (engine not built: ../build.sh)"; skipped=$((skipped + 1)); continue
+      fi
+      build clang $CFLAGS -I$P/include -o $out/engine_test engine/engine_test.c -L$P/lib -lavutil -Wl,-rpath,$P/lib
+      check engine-cb1 $out/engine_test $root/build/libsuisui-cb1.dylib references/engine-cb1.sha256
+      ;;
+    webkit)
+      build clang -g -O1 -fobjc-arc -Wall -I$root/include -o $out/webkit_test webkit/webkit_test.m \
+        -framework Cocoa -framework WebKit
+      check webkit-overlay $out/webkit_test $root/build/libsuisui-webkit.dylib
+      ;;
+    e2e)
+      mpv=$root/players/mpv/mpv/build/mpv clips=$PWD/clips/out
+      [[ -d $clips ]] || build clips/make-clips.sh
+      check mpv-p81-4k e2e/mpv_play.sh $mpv $clips/p81-2160.mkv 2
+      check mpv-p81-1080p e2e/mpv_play.sh $mpv $clips/p81-1080.mkv 2
+      check mpv-p5-4k e2e/mpv_play.sh $mpv $clips/p5-2160.mkv 2
+      check mpv-p84-4k e2e/mpv_play.sh $mpv $clips/p84-2160.mkv 2
+      check mpv-p82-4k e2e/mpv_play.sh $mpv $clips/p82-2160.mkv 2
+      check mpv-osd-overlay e2e/mpv_play.sh $mpv $clips/p81-2160.mkv 2 osd
+      # Frame rates: each frame once at the film's own rate; a 24 fps film at 60 Hz in the 3:2 rhythm.
+      check rate-23.976 e2e/mpv_rate.sh $mpv $clips/p81-2160-23976.mkv 23.976 1
+      check rate-25 e2e/mpv_rate.sh $mpv $clips/p81-2160-25.mkv 25 1
+      check rate-29.97 e2e/mpv_rate.sh $mpv $clips/p81-2160-2997.mkv 29.97 1
+      check rate-50 e2e/mpv_rate.sh $mpv $clips/p81-1080-50.mkv 50 1
+      check rate-59.94 e2e/mpv_rate.sh $mpv $clips/p81-1080-5994.mkv 59.94 1
+      check rate-24-at-60 e2e/mpv_rate.sh $mpv $clips/p81-2160.mkv 60 2.5
+      check rate-24-passthrough e2e/mpv_rate.sh $mpv $clips/p81-2160-eac3.mkv 24 1 passthrough
+      check mpv-hwdec e2e/mpv_hwdec.sh $mpv $clips/p81-2160.mkv 0
+      check mpv-hwdec-p7 e2e/mpv_hwdec.sh $mpv ${SUISUI_P7_CLIP:-$HOME/Movies/dv-test/avatar-p7.mkv} 30 el
+      check mpv-chroma e2e/mpv_chroma.sh $mpv $clips/p81-2160-topleft.mkv
+      check mpv-pause-osd e2e/mpv_pause.sh $mpv $clips/p81-1080.mkv
+      check mpv-script e2e/mpv_script.sh $mpv $clips/p81-2160.mkv $clips/plain.mkv
+      # Profile 7 needs a real dual-layer stream (none can be generated): SUISUI_P7_CLIP, skipped without one.
+      check mpv-p7-fel e2e/mpv_play.sh $mpv ${SUISUI_P7_CLIP:-$HOME/Movies/dv-test/avatar-p7.mkv} 2 el
+      ;;
+    kit)
+      # Each packaged kit in dist/ (players/mpv/package.sh), or SUISUI_KIT.
+      kits=(${SUISUI_KIT:-$root/dist/suisui-libmpv-*-macos-arm64(N/)})
+      (( ${#kits} )) || { echo "  skip  kit (none packaged)"; skipped=$((skipped + 1)); continue; }
+      for k in $kits; do check kit-${${k:t}#suisui-libmpv-} e2e/kit.sh $k $PWD/clips/out/p81-2160.mkv; done
+      ;;
+    *) echo "  (unknown group: $g)" ;;
+  esac
+done
+echo "$passed passed, $skipped skipped, ${#failed} failed${failed:+: $failed}"
+echo "passed=$passed skipped=$skipped failed=${#failed}" > $out/summary
+(( ${#failed} == 0 ))

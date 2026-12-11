@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# Written by tools/formula.py for each release; don't edit by hand.
+class MpvSuisui < Formula
+  desc "mpv with Suisui: standard (TV-led) Dolby Vision from a Mac to the TV"
+  homepage "https://github.com/JinbeiStudio/suisui"
+  url "@URL@"
+  sha256 "@SHA256@"
+  version "@VERSION@"
+  license all_of: ["MIT", "GPL-2.0-or-later"]
+
+  depends_on "meson" => :build
+  depends_on "ninja" => :build
+  depends_on "pkgconf" => :build
+  depends_on "python" => :build
+  depends_on "vulkan-headers" => :build
+  depends_on arch: :arm64
+  depends_on "dav1d"
+  depends_on "dovi_tool"
+  depends_on "jpeg-turbo"
+  depends_on "libass"
+  depends_on "libplacebo"
+  depends_on "libx11"
+  depends_on "little-cms2"
+  depends_on "luajit"
+  depends_on :macos
+  depends_on "molten-vk"
+  depends_on "shaderc"
+  depends_on "vulkan-loader"
+
+  conflicts_with "mpv", because: "both install an `mpv` binary"
+
+@RESOURCES@
+  def install
+    cb1 = buildpath/"engines/cb1"
+    resource("cb1").stage(cb1/"CB1")
+    (cb1/"downloads").mkpath
+    cp resource("ffmpeg").cached_download, cb1/"downloads/@FFMPEG_ARCHIVE@"
+    cp resource("libplacebo").cached_download, cb1/"downloads/@LIBPLACEBO_ARCHIVE@"
+    resource("jinja2").stage { (cb1/"pydeps").install "src/jinja2" }
+    resource("markupsafe").stage { (cb1/"pydeps").install "src/markupsafe" }
+    resource("mpv").stage(buildpath/"mpv-source")
+
+    ENV["HOMEBREW_PREFIX"] = HOMEBREW_PREFIX
+    system "./build.sh"
+    with_env(MPV_SOURCE: buildpath/"mpv-source") { system "players/mpv/build.sh" }
+    # CB1's FFmpeg and libplacebo, and Suisui, beside mpv; Homebrew's own libraries stay where they are.
+    system "python3", "tools/bundle.py", "--keep", HOMEBREW_PREFIX, libexec,
+           "players/mpv/mpv/build/mpv", "build/libsuisui.dylib", "build/libsuisui-cb1.dylib",
+           "build/libsuisui-webkit.dylib", "build/suisui-cover", "build/suisui-mode"
+    pkgshare.install "players/mpv/suisui.lua"
+    (bin/"mpv").write <<~SH
+      #!/bin/bash
+      exec "#{libexec}/mpv" --script="#{pkgshare}/suisui.lua" "$@"
+    SH
+  end
+
+  def caveats
+    <<~EOS
+      Suisui switches the TV to Dolby Vision and plays through it. Options: --script-opts=suisui-mode=...
+      See https://github.com/JinbeiStudio/suisui for what is supported.
+    EOS
+  end
+
+  test do
+    assert_match "dvtunnel", shell_output("#{bin}/mpv --vo=help")
+  end
+end

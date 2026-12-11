@@ -88,11 +88,17 @@ Suisui and every library it needs, in one folder, played through by the release 
 
 ## Build
 
+To build it yourself instead of installing it (GitHub's release pipeline runs these same steps):
+
 ```sh
 brew bundle                  # build tools and libraries (Brewfile)
 ./build.sh                   # Suisui, the CB1 engine and its FFmpeg (first time: about 20 minutes)
-players/mpv/build.sh         # mpv with Suisui's video output (--libmpv for apps)
+players/mpv/build.sh         # mpv 0.42.0 with Suisui's video output (--libmpv for apps)
+players/mpv/package.sh       # optional: the libmpv kit for apps, in dist/ (after build.sh --libmpv)
 ```
+
+`MPV_PIN=aiostreams` builds on AIOStreams' mpv instead (`players/mpv/aiostreams.pin`); `MPV_REPO` and `MPV_REF` pick
+any other mpv the patches apply to.
 
 ## Play
 

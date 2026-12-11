@@ -14,9 +14,9 @@ jobs:
   build:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: brew bundle
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             engines/cb1/CB1
@@ -33,12 +33,12 @@ jobs:
             MPV_PIN=$base players/mpv/build.sh --libmpv
             SUISUI_VERSION=${GITHUB_REF_NAME} MPV_PIN=$base players/mpv/package.sh
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: kits
           path: dist/*.zip
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-test-logs
           path: build/test/*.log
@@ -49,11 +49,11 @@ jobs:
     outputs:
       verified: ${{ steps.kits.outputs.verified }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Only what the test clips need: the kits must bring everything else themselves.
       - run: brew install ffmpeg dovi_tool mkvtoolnix
       - run: tests/clips/make-clips.sh
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: kits
           path: dist
@@ -64,7 +64,7 @@ jobs:
           source build/test/summary
           echo "verified=$(( skipped == 0 ))" >> $GITHUB_OUTPUT
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: verify-logs
           path: build/test/*.log
@@ -73,7 +73,7 @@ jobs:
     needs: build
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: git clone -q https://github.com/CroqueMr/CB1.git engines/cb1/CB1 && git -C engines/cb1/CB1 checkout -q $(cat engines/cb1/CB1.pin)
       - run: python3 tools/formula.py "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
       - name: Build from source as a user would, test, and make the bottle
@@ -105,7 +105,7 @@ jobs:
                       os.rename(t["local_filename"], os.path.join("bottles", t["filename"]))
           PY
           ls bottles
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: formula
           path: |
@@ -118,14 +118,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: kits
           path: kits
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: formula
           path: formula

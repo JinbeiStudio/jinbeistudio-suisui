@@ -10,7 +10,7 @@ jobs:
   quality:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: brew install luajit
       - run: tests/quality.sh
 
@@ -18,10 +18,10 @@ jobs:
     runs-on: macos-15
     needs: quality
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: brew bundle
       # CB1, FFmpeg and libplacebo take most of the build: kept between runs until the pins or patches change.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             engines/cb1/CB1
@@ -39,7 +39,7 @@ jobs:
           MVK_CONFIG_LOG_LEVEL=3 build/test/engine_test build/libsuisui-cb1.dylib tests/references/engine-cb1.sha256 2>&1 | tail -30 || true
           for f in ~/Library/Logs/DiagnosticReports/engine_test*.ips; do [ -f "$f" ] && python3 tests/crash.py "$f"; break; done || true
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-logs
           path: build/test/*.log

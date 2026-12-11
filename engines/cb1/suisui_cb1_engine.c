@@ -117,6 +117,18 @@ struct suisui_engine *suisui_create(const char **error)
         free(e);
         return NULL;
     }
+    // Virtual Macs (GitHub's runners) crash in their GPU driver when MoltenVK binds texture memory: decline instead.
+    PFN_vkGetPhysicalDeviceProperties props_fn = (PFN_vkGetPhysicalDeviceProperties)
+        e->vk->get_proc_addr(e->vk->instance, "vkGetPhysicalDeviceProperties");
+    VkPhysicalDeviceProperties props = {0};
+    if (props_fn) props_fn(e->vk->phys_device, &props);
+    if (strstr(props.deviceName, "Paravirtual")) {
+        if (error) *error = "virtual GPU (a virtual Mac's driver can't run the engine)";
+        pl_vulkan_destroy(&e->vk);
+        pl_log_destroy(&e->log);
+        free(e);
+        return NULL;
+    }
     // Compiled shaders persist across runs: a Dolby Vision reshaping shape seen once never compiles mid-playback again.
     // One file per shader, written as soon as it is compiled (libplacebo's directory cache), so a crash loses none.
     const char *home = getenv("HOME");

@@ -9,11 +9,11 @@ mpv=$1 clip=$2
 dir=$(mktemp -d)
 packed() { # message or not -> frames packed
   cat > $dir/pause.lua <<LUA
-mp.add_timeout(1.0, function() mp.set_property_bool("pause", true) end)
-mp.add_timeout(1.6, function() if "$1" == "yes" then mp.osd_message("PAUSED", 5) end end)
-mp.add_timeout(2.4, function() mp.command("quit") end)
+mp.add_timeout(1.0, function() if "$1" == "yes" then mp.osd_message("PAUSED", 5) end end)
+mp.add_timeout(1.8, function() mp.command("quit") end)
 LUA
-  $mpv --no-config --vo=dvtunnel --dvtunnel-headless --hwdec=no --ao=null --script=$dir/pause.lua $clip 2>&1 |
+  # Paused from the first frame, so both runs pack the same frames before the message (no timing involved).
+  $mpv --no-config --vo=dvtunnel --dvtunnel-headless --hwdec=no --ao=null --pause --script=$dir/pause.lua $clip 2>&1 |
     sed -nE 's/.*engine .* ms per frame .*, ([0-9]+) frames .*/\1/p'
 }
 quiet=$(packed no) message=$(packed yes)

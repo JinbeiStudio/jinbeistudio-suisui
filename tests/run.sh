@@ -12,6 +12,15 @@ passed=0 skipped=0 failed=()
 CFLAGS=(-g -O1 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -I$root/include)
 SAN=(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
 
+# Whether the engine can run on this machine (a GPU it can use): the e2e and kit groups need it.
+engine_runs() {
+  local P=$root/engines/cb1/prefix
+  [[ -f $root/build/libsuisui-cb1.dylib ]] || { echo "engine not built" > $out/engine-probe.log; return 1; }
+  [[ -x $out/engine_test ]] || clang $CFLAGS -I$P/include -o $out/engine_test engine/engine_test.c -L$P/lib -lavutil \
+    -Wl,-rpath,$P/lib >/dev/null 2>&1
+  $out/engine_test $root/build/libsuisui-cb1.dylib references/engine-cb1.sha256 --probe > $out/engine-probe.log 2>&1
+}
+
 check() { # name command...
   local name=$1; shift
   local log=$out/$name.log
@@ -57,6 +66,7 @@ for g in $groups; do
       ;;
     e2e)
       mpv=$root/players/mpv/mpv/build/mpv clips=$PWD/clips/out
+      if ! engine_runs; then echo "  skip  e2e ($(cat $out/engine-probe.log | tail -1))"; skipped=$((skipped + 1)); continue; fi
       [[ -d $clips ]] || build clips/make-clips.sh
       check mpv-p81-4k e2e/mpv_play.sh $mpv $clips/p81-2160.mkv 2
       check mpv-p81-1080p e2e/mpv_play.sh $mpv $clips/p81-1080.mkv 2
@@ -81,6 +91,7 @@ for g in $groups; do
       check mpv-p7-fel e2e/mpv_play.sh $mpv ${SUISUI_P7_CLIP:-$HOME/Movies/dv-test/avatar-p7.mkv} 2 el
       ;;
     kit)
+      if ! engine_runs; then echo "  skip  kit ($(cat $out/engine-probe.log | tail -1))"; skipped=$((skipped + 1)); continue; fi
       # Each packaged kit in dist/ (players/mpv/package.sh), or SUISUI_KIT.
       kits=(${SUISUI_KIT:-$root/dist/suisui-libmpv-*-macos-arm64(N/)})
       (( ${#kits} )) || { echo "  skip  kit (none packaged)"; skipped=$((skipped + 1)); continue; }

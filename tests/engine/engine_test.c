@@ -406,7 +406,7 @@ static void test_overlay_upload_in_part_or_whole(void)
 
 int main(int argc, char **argv)
 {
-    assert(argc == 3);
+    assert(argc == 3 || argc == 4);
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     assert(lib);
     create = (suisui_create_fn)dlsym(lib, "suisui_create");
@@ -423,6 +423,7 @@ int main(int argc, char **argv)
     const char *error = NULL;
     engine = create(&error);
     if (!engine) { printf("no GPU for the engine: %s\n", error ? error : "?"); return 77; }
+    if (argc > 3 && !strcmp(argv[3], "--probe")) return 0;   // other groups ask whether the engine runs here
     out = malloc((size_t)TW * TH * 4);
     test_single_layer_is_deterministic(argv[2]);
     test_profile7_uses_its_enhancement_layer();

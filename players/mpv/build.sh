@@ -8,6 +8,8 @@
 # already there (no git, no download: Homebrew's way), patching it in place.
 set -euo pipefail
 cd ${0:A:h}
+# Runs a build step quietly; on failure shows its last lines and stops.
+quiet() { local log=$(mktemp); "$@" >$log 2>&1 || { tail -40 $log >&2; echo "failed: $*" >&2; exit 1; }; rm -f $log; }
 here=$PWD; suisui=${here:h:h}
 pin=${MPV_PIN:-mpv}.pin
 repo=${MPV_REPO:-$(sed -n 1p $pin)} ref=${MPV_REF:-$(sed -n 2p $pin)}
@@ -31,13 +33,13 @@ common=(-Dsuisui-dir=$suisui -Dc_args=-I${HOMEBREW_PREFIX:-$(brew --prefix)}/opt
         -Dlua=luajit -Dvulkan=enabled -Dmoltenvk=enabled -Dcocoa=enabled -Dcoreaudio=enabled -Dvideotoolbox-pl=enabled)
 cd mpv
 if [[ ${1:-} == --libmpv ]]; then
-  meson setup --reconfigure build-lib --buildtype=release --default-library=shared -Dlibmpv=true -Dcplayer=false $common \
+  quiet meson setup --reconfigure build-lib --buildtype=release --default-library=shared -Dlibmpv=true -Dcplayer=false $common \
     -D{iconv,lcms2,gl,plain-gl,gl-cocoa,avfoundation,vo-avfoundation,videotoolbox-gl}=enabled \
-    -D{macos-touchbar,macos-media-player}=disabled >/dev/null
-  meson compile -C build-lib >/dev/null
+    -D{macos-touchbar,macos-media-player}=disabled
+  quiet meson compile -C build-lib
   echo "built $PWD/build-lib/libmpv.2.dylib"
 else
-  meson setup --reconfigure build --buildtype=release $common >/dev/null
-  meson compile -C build >/dev/null
+  quiet meson setup --reconfigure build --buildtype=release $common
+  quiet meson compile -C build
   echo "built $PWD/build/mpv"
 fi

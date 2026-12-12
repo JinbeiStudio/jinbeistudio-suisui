@@ -1,4 +1,4 @@
-From 1d4fc81a25d9fcb43842669a986b4198a28940aa Mon Sep 17 00:00:00 2001
+From 9375eb78a05c6aa080bcba1f671342dd8b9e6c07 Mon Sep 17 00:00:00 2001
 From: JinbeiStudio <62211509+JinbeiStudio@users.noreply.github.com>
 Date: Fri, 11 Dec 2026 15:02:17 +0100
 Subject: [PATCH 3/3] vo_dvtunnel: standard (TV-led) Dolby Vision on macOS
@@ -13,8 +13,8 @@ Suisui checkout>.
  meson.build             |  11 ++
  meson.options           |   1 +
  video/out/vo.c          |   4 +
- video/out/vo_dvtunnel.c | 329 ++++++++++++++++++++++++++++++++++++++++
- 4 files changed, 345 insertions(+)
+ video/out/vo_dvtunnel.c | 330 ++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 346 insertions(+)
  create mode 100644 video/out/vo_dvtunnel.c
 
 diff --git a/meson.build b/meson.build
@@ -72,10 +72,10 @@ index c90a55cc4c..6d22b8bf9f 100644
      // should not be auto-selected
 diff --git a/video/out/vo_dvtunnel.c b/video/out/vo_dvtunnel.c
 new file mode 100644
-index 0000000000..a8501ff672
+index 0000000000..308341c2f3
 --- /dev/null
 +++ b/video/out/vo_dvtunnel.c
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,330 @@
 +/*
 + * Standard (TV-led) Dolby Vision on macOS through Suisui (https://github.com/JinbeiStudio/jinbeistudio-suisui): each decoded frame
 + * and its Dolby Vision metadata go to a Suisui session, which packs them into the HDMI tunnel and shows them on the
@@ -109,7 +109,7 @@ index 0000000000..a8501ff672
 +    bool warned_el;
 +    char *cover_path, *cover_screen, *engine_path, *switch_path, *overlay, *dump;
 +    char **switch_args, **switch_back;
-+    bool internal, headless, subtitle_hold;
++    bool internal, headless, subtitle_hold, pointer;
 +    double reported_hz;
 +    double refresh, gui_nits;
 +};
@@ -138,7 +138,7 @@ index 0000000000..a8501ff672
 +        .mode_restore_args = (const char *const *)p->switch_back,
 +        .internal = p->internal, .headless = p->headless, .dump = p->dump, .refresh_hz = p->refresh,
 +        .log = session_log, .log_ctx = vo, .redraw_needed = redraw_needed,
-+        .gui_nits = p->gui_nits, .subtitle_hold = p->subtitle_hold,
++        .gui_nits = p->gui_nits, .subtitle_hold = p->subtitle_hold, .pointer = p->pointer,
 +    };
 +    const char *error = NULL;
 +    p->s = suisui_session_open(&o, &error);
@@ -386,7 +386,7 @@ index 0000000000..a8501ff672
 +    .get_vsync = get_vsync,
 +    .uninit = uninit,
 +    .priv_size = sizeof(struct priv),
-+    .priv_defaults = &(const struct priv){.subtitle_hold = true},
++    .priv_defaults = &(const struct priv){.subtitle_hold = true, .pointer = true},
 +    .options = (const struct m_option[]) {
 +        {"engine", OPT_STRING(engine_path)},
 +        {"cover", OPT_STRING(cover_path)},
@@ -400,6 +400,7 @@ index 0000000000..a8501ff672
 +        {"refresh", OPT_DOUBLE(refresh)},
 +        {"gui-nits", OPT_DOUBLE(gui_nits)},
 +        {"subtitle-hold", OPT_BOOL(subtitle_hold)},
++        {"pointer", OPT_BOOL(pointer)},
 +        {"dump", OPT_STRING(dump)},
 +        {0},
 +    },

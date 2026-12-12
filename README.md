@@ -48,6 +48,7 @@ hands it to the Mac's display controller without going through macOS's composito
 | TV mode | Switched to Dolby Vision at the film's rate before the first frame, and back at the end | end-to-end (stand-in switcher) |
 | Low-latency Dolby Vision | For TVs and projectors without TV-led (or `output=lldv`): mpv maps the film to the TV's own target, read from its EDID, with `bt.2390` | end-to-end (stand-in switcher), unit tests (EDID) |
 | Lip sync | The player knows when each frame reaches the screen | unit and end-to-end tests |
+| Mouse pointer | Drawn by the engine at the last moment before each frame, as Kodi draws its own: about one frame behind the mouse, moving at the film's rate | unit and engine tests |
 | An app's own controls (web page) | Drawn over the film, only when they change | overlay tests |
 
 ## Engines, players and overlays
@@ -116,6 +117,7 @@ Dolby Vision films play TV-led (or low-latency on a TV without TV-led); other fi
 | `screen=` | the first external screen | part of the TV's screen name, if several screens are plugged in |
 | `hwdec=` | `videotoolbox-copy` | the Mac's video decoder; `no` for software |
 | `subtitle_hold=` | `yes` | keep the TV's full-frame area while subtitles are on, instead of switching at every line |
+| `pointer=` | `yes` | draw the mouse's pointer on the TV while it moves (macOS's own is hidden there during the film) |
 | `gui_nits=` | 203 | white of subtitles and controls, in nits |
 | `enabled=` | `yes` | `no` plays Dolby Vision films as mpv usually does |
 | `output=` | `auto` | `auto`: TV-led if the TV offers it, else low-latency; `tvled` or `lldv` to choose |

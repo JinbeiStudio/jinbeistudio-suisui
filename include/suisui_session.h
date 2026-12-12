@@ -15,7 +15,7 @@
 #include <stdint.h>
 #include "suisui_engine.h"
 
-#define SUISUI_SESSION_API 4
+#define SUISUI_SESSION_API 5
 
 struct suisui_session_opts {
     const char *engine;         /* engine dylib; NULL or "" = libsuisui-cb1.dylib next to libsuisui */
@@ -44,6 +44,12 @@ struct suisui_session_opts {
     /* 1: once subtitles have shown, the TV keeps the full-frame active area for the rest of the session instead of
      * switching at every subtitle line (Kodi's and CoreELEC's default). */
     int subtitle_hold;
+    /* 1: the mouse's pointer is drawn on the TV while it moves there. macOS's own is hidden on the TV during the film
+     * (each of its redraws would drop the TV out of Dolby Vision), so this is the only one players get; clicks still
+     * go to whatever is under it. */
+    int pointer;
+    /* Tests: where the pointer is, in tunnel pixels; returns 0 when it isn't on the TV. NULL = the mouse's. */
+    int (*pointer_position)(void *ctx, int *x, int *y);
 };
 
 /* Subtitles (or any player-drawn layer) over the whole 3840x2160 raster: premultiplied BGRA, visible only inside
@@ -65,8 +71,8 @@ struct suisui_session;
 /* NULL on failure (*error gets a static message). */
 struct suisui_session *suisui_session_open(const struct suisui_session_opts *opts, const char **error);
 
-/* How many frames, counting the current one, to submit ahead: more for smoothness, 1 while the overlay changes (so a
- * click shows at once). It changes during playback; ask before each frame. */
+/* How many frames, counting the current one, to submit ahead: more for smoothness, 1 while the overlay or the pointer
+ * changes (so a click or a move shows at once). It changes during playback; ask before each frame. */
 int suisui_session_ahead(struct suisui_session *s);
 
 /* 1 when frame id was already submitted and is still held for showing. */

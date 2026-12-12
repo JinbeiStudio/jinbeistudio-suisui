@@ -15,6 +15,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <CoreGraphics/CoreGraphics.h>
 #include "suisui_display.h"
 #include "suisui_overlay.h"
 #include "suisui_session.h"
@@ -23,6 +24,8 @@ extern char **environ;
 
 enum { TW = SUISUI_TUNNEL_W, TH = SUISUI_TUNNEL_H, MAX_SLOTS = 16, HISTORY = 16, MAX_RECTS = 16 };
 static const int64_t JUST_IN_TIME_NS = 2000000000;   // after the overlay last changed
+static const int64_t POINTER_FOR_NS = 3000000000;    // the pointer shows this long after the mouse last moved
+enum { ARROW_W = 44, ARROW_H = 64, ARROW_TIP = 3 };  // the pointer's size in tunnel pixels; its tip, from the corner
 
 // A combined overlay (controls + subtitles), shared by the frames packed with it; back to its session's spares when
 // the last one is done, as allocating 33 MB anew costs page faults on every change.
@@ -42,6 +45,7 @@ struct slot {
     void (*release)(void *);
     void *release_ctx;
     uint64_t ui_gen;                // overlay plug-in generation it was packed with
+    uint64_t pointer_gen;           // pointer state it was packed with
     uint64_t ov_gen;                // combined overlay image it was packed with (0 = none)
 };
 
@@ -94,7 +98,15 @@ struct suisui_session {
     dispatch_source_t watch;
     dispatch_queue_t watch_queue;       // serial, so stopping can wait for a check under way
     void (*redraw_needed)(void *);
-    uint64_t watched_gen;
+    uint64_t watched_gen, watched_pointer;
+    // The mouse's pointer (guarded by lock), drawn by the engine at the last moment before each frame.
+    bool pointer_wanted, pointer_seen, pointer_on, arrow_sent;
+    int pointer_x, pointer_y;
+    uint64_t pointer_gen;
+    int64_t pointer_moved_ns;
+    CGDirectDisplayID tv;
+    int (*pointer_position)(void *, int *, int *);
+    uint8_t arrow[ARROW_H][ARROW_W][4];
 };
 
 #define say(s, level, ...) suisui_log((s)->log, (s)->log_ctx, level, __VA_ARGS__)
@@ -216,6 +228,78 @@ static bool run(struct suisui_session *s, const char *program, const char *const
     return true;
 }
 
+// The usual arrow, white with a dark edge, as premultiplied BGRA drawn with CoreGraphics.
+static void draw_arrow(struct suisui_session *s)
+{
+    CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(s->arrow, ARROW_W, ARROW_H, 8, ARROW_W * 4, cs,
+                                           kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(cs);
+    if (!c) return;
+    // In a 17 x 25 point box, flipped so y grows downwards, then scaled to the tunnel.
+    CGContextTranslateCTM(c, 0, ARROW_H);
+    CGContextScaleCTM(c, ARROW_W / 17.0, -ARROW_H / 25.0);
+    const CGPoint pts[] = {{1, 1}, {1, 19}, {5.5, 15}, {8.5, 22}, {11.5, 20.8}, {8.6, 14}, {14.5, 14}};
+    CGContextAddLines(c, pts, sizeof(pts) / sizeof(pts[0]));
+    CGContextClosePath(c);
+    CGContextSetRGBFillColor(c, 1, 1, 1, 1);
+    CGContextSetRGBStrokeColor(c, 0, 0, 0, 0.85);
+    CGContextSetLineWidth(c, 1.2);
+    CGContextSetLineJoin(c, kCGLineJoinRound);
+    CGContextDrawPath(c, kCGPathFillStroke);
+    CGContextRelease(c);
+}
+
+// The TV's screen: the first external one, as the cover finds it.
+static CGDirectDisplayID external_display(void)
+{
+    CGDirectDisplayID ids[8];
+    uint32_t n = 0;
+    if (CGGetActiveDisplayList(8, ids, &n) != kCGErrorSuccess) return 0;
+    for (uint32_t i = 0; i < n; i++)
+        if (!CGDisplayIsBuiltin(ids[i])) return ids[i];
+    return 0;
+}
+
+// The mouse in tunnel pixels, when it is on the TV.
+static int mouse_on_tv(struct suisui_session *s, int *x, int *y)
+{
+    CGEventRef e = CGEventCreate(NULL);
+    if (!e) return 0;
+    CGPoint p = CGEventGetLocation(e);
+    CFRelease(e);
+    CGRect b = CGDisplayBounds(s->tv);
+    if (!s->tv || !CGRectContainsPoint(b, p)) return 0;
+    *x = (int)((p.x - b.origin.x) * TW / b.size.width);
+    *y = (int)((p.y - b.origin.y) * TH / b.size.height);
+    return 1;
+}
+
+// Where the pointer is and whether it shows: it shows while the mouse moves on the TV and a moment after. Each change
+// is a new generation, which frames packed before it are packed again for.
+static void sample_pointer(struct suisui_session *s)
+{
+    if (!s->pointer_wanted) return;
+    int x = 0, y = 0;
+    int on = s->pointer_position ? s->pointer_position(s->log_ctx, &x, &y) : mouse_on_tv(s, &x, &y);
+    int64_t t = now_ns();
+    pthread_mutex_lock(&s->lock);
+    if (on && (x != s->pointer_x || y != s->pointer_y)) {
+        // Where it starts isn't a move: the pointer shows once the mouse moves.
+        if (s->pointer_seen) s->pointer_moved_ns = t;
+        s->pointer_seen = true;
+        s->pointer_x = x;
+        s->pointer_y = y;
+        if (s->pointer_on) s->pointer_gen++;
+    }
+    bool show = on && s->pointer_moved_ns && t - s->pointer_moved_ns < POINTER_FOR_NS;
+    if (show != s->pointer_on) {
+        s->pointer_on = show;
+        s->pointer_gen++;
+    }
+    pthread_mutex_unlock(&s->lock);
+}
+
 struct suisui_session *suisui_session_open(const struct suisui_session_opts *o, const char **error)
 {
     const char *dummy;
@@ -277,17 +361,28 @@ struct suisui_session *suisui_session_open(const struct suisui_session_opts *o, 
     s->redraw_needed = o->redraw_needed;
     s->gui_nits = o->gui_nits;
     s->hold_wanted = o->subtitle_hold;
-    if (s->overlay && s->redraw_needed) {
+    s->pointer_position = o->pointer_position;
+    s->tv = o->headless ? 0 : external_display();
+    s->pointer_wanted = o->pointer && (s->tv || o->pointer_position);
+    if (s->pointer_wanted) draw_arrow(s);
+    if ((s->overlay || s->pointer_wanted) && s->redraw_needed) {
         s->watch_queue = dispatch_queue_create("suisui.watch", DISPATCH_QUEUE_SERIAL);
         s->watch = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, s->watch_queue);
         dispatch_source_set_timer(s->watch, DISPATCH_TIME_NOW, NSEC_PER_SEC / 24, NSEC_PER_MSEC);
         dispatch_source_set_event_handler(s->watch, ^{
-            size_t stride;
             uint64_t gen = 0;
-            s->ov_lock(s->overlay, &stride, &gen);
-            s->ov_unlock(s->overlay);
-            if (gen != s->watched_gen) {
+            if (s->overlay) {
+                size_t stride;
+                s->ov_lock(s->overlay, &stride, &gen);
+                s->ov_unlock(s->overlay);
+            }
+            sample_pointer(s);
+            pthread_mutex_lock(&s->lock);
+            uint64_t pointer = s->pointer_gen;
+            pthread_mutex_unlock(&s->lock);
+            if (gen != s->watched_gen || pointer != s->watched_pointer) {
                 s->watched_gen = gen;
+                s->watched_pointer = pointer;
                 s->redraw_needed(s->log_ctx);
             }
         });
@@ -306,6 +401,8 @@ struct suisui_session *suisui_session_open(const struct suisui_session_opts *o, 
 
 int suisui_session_ahead(struct suisui_session *s)
 {
+    sample_pointer(s);
+    if (s->pointer_on) return 1;
     return s->overlay && now_ns() - s->ui_changed_ns < JUST_IN_TIME_NS ? 1 : s->ahead;
 }
 
@@ -480,9 +577,11 @@ static void pack(struct suisui_session *s, int slot, uint64_t id, struct suisui_
         if (f.overlay_changed && !changed_since_engine(s, ov->gen, f.overlay_dirty))
             memset(f.overlay_dirty, 0, sizeof(f.overlay_dirty));
     }
+    if (f.pointer) f.pointer_changed = !s->arrow_sent;   // the arrow never changes: sent once per engine
     size_t stride = 0;
     uint8_t *out = suisui_display_lock_slot(s->disp, slot, &stride);
     int r = s->pack(s->engine, &f, out, stride, &error);
+    if (f.pointer) s->arrow_sent = !r;
     // Only an overlay the engine took counts as uploaded: after a failure the next one goes up whole.
     if (ov) s->engine_gen = r ? 0 : ov->gen;
     if (!r && ov) dump_once(s, out, stride);
@@ -524,11 +623,22 @@ static void pack_slot(struct suisui_session *s, int slot, struct image *ov)
     sl->done = 0;
     sl->ui_gen = s->ui_seen;
     sl->ov_gen = ov ? ov->gen : 0;
+    sl->pointer_gen = s->pointer_gen;
+    bool pointer = s->pointer_on;
+    int px = s->pointer_x - ARROW_TIP, py = s->pointer_y - ARROW_TIP;
     pthread_mutex_unlock(&s->lock);
     uint64_t id = sl->id;
     struct suisui_frame f = sl->frame;
     f.gui_nits = s->gui_nits;
     f.overlay_hold = s->hold;
+    if (pointer) {
+        f.pointer = &s->arrow[0][0][0];
+        f.pointer_stride = ARROW_W * 4;
+        f.pointer_w = ARROW_W;
+        f.pointer_h = ARROW_H;
+        f.pointer_x = px;
+        f.pointer_y = py;
+    }
     dispatch_async(s->packer, ^{ pack(s, slot, id, f, ov); });
 }
 
@@ -608,6 +718,11 @@ static int ready_frame(struct suisui_session *s, uint64_t id, bool on_any_change
     struct image *ov = s->overlay || on_any_change ? overlay_now(s) : NULL;
     const struct slot *sl = &s->slots[slot];
     bool stale = on_any_change ? (ov ? ov->gen : 0) != sl->ov_gen : s->overlay && sl->ui_gen != s->ui_seen;
+    // The pointer moved since this frame was packed: packed again, so it shows where the mouse is now.
+    sample_pointer(s);
+    pthread_mutex_lock(&s->lock);
+    stale = stale || (s->pointer_wanted && sl->pointer_gen != s->pointer_gen);
+    pthread_mutex_unlock(&s->lock);
     if (stale) {
         status = repack(s, slot, ov, error);
     } else {

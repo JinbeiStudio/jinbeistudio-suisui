@@ -11,13 +11,14 @@
 --   hwdec=videotoolbox-copy   the Mac's video decoder (same pictures, about five times less CPU); "no" for software
 --   gui_nits=            white of subtitles and controls in nits (default 203; CoreELEC uses 300)
 --   subtitle_hold=yes    keep the TV's full-frame area while subtitles are on, instead of switching at every line
+--   pointer=yes          draw the mouse's pointer on the TV while it moves (macOS's own is hidden there)
 --   output=auto          auto: TV-led if the TV offers it, else low-latency; tvled or lldv to choose
 --   lldv_peak=           low-latency target in nits (default: the TV's, from its EDID; 1000 if it can't be read)
 --   lldv_curve=bt.2390   mpv's tone mapping in low-latency (closest to the LG C4's own Dolby Vision playback)
 --   mode=suisui-mode     the program that switches the TV's mode (tests use a stand-in)
 
 local opts = { screen = "", overlay = "", enabled = "yes", hwdec = "videotoolbox-copy", gui_nits = "",
-               subtitle_hold = "yes", output = "auto", lldv_peak = "", lldv_curve = "bt.2390", mode = "suisui-mode" }
+               subtitle_hold = "yes", pointer = "yes", output = "auto", lldv_peak = "", lldv_curve = "bt.2390", mode = "suisui-mode" }
 require("mp.options").read_options(opts, "suisui")
 
 local saved                 -- vo, hwdec and video-sync to restore after a TV-led film
@@ -89,6 +90,7 @@ local function start(fps)
     mp.set_property("video-sync", "display-resample")
     mp.set_property("dvtunnel-overlay", opts.overlay)
     mp.set_property("dvtunnel-subtitle-hold", opts.subtitle_hold)
+    mp.set_property("dvtunnel-pointer", opts.pointer)
     if opts.gui_nits ~= "" then mp.set_property("dvtunnel-gui-nits", opts.gui_nits) end
     -- If Suisui can't start (no TV, no Dolby Vision mode), mpv falls back to its usual output.
     local fallback = saved.vo ~= "" and saved.vo or "gpu-next"

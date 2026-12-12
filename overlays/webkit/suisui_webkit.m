@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Suisui WebKit overlay plug-in (libsuisui-webkit.dylib): the app's own player as an overlay, as Kodi hands CB1 its
  * interface. Snapshots the calling process's web page (WebKit, no permission needed) with its own transparency, only
- * when its layers show it drew something new, adds the pointer while it moves, and fits it into the 3840x2160 tunnel
- * raster as premultiplied BGRA. Keeps the page live while the cover hides its window. Needs the process's main
- * thread to run its run loop. Interface: include/suisui_overlay.h. */
+ * when its layers show it drew something new, and fits it into the 3840x2160 tunnel raster as premultiplied BGRA.
+ * Keeps the page live while the cover hides its window. The pointer is the session's (drawn by the engine). Needs the
+ * process's main thread to run its run loop. Interface: include/suisui_overlay.h. */
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -15,7 +15,7 @@
 enum { TW = SUISUI_TUNNEL_W, TH = SUISUI_TUNNEL_H, HISTORY = 16 };
 
 // At most 24 snapshots a second; one every few seconds regardless, in case a change got past the layer check.
-static const double MIN_GAP = 1.0 / 24, CHECK_EVERY = 3.0, POINTER_FOR = 3.0;
+static const double MIN_GAP = 1.0 / 24, CHECK_EVERY = 3.0;
 
 struct suisui_overlay {
     void (*log)(void *, int, const char *);
@@ -34,12 +34,9 @@ struct suisui_overlay {
     void *webview;                  // retained WKWebView
     bool occlusion_was;
     dispatch_source_t timer;
-    id monitor;
     bool in_flight, stopping;
     uint64_t layers;                // signature of the page's layers at the last snapshot
-    double last_shot, pointer_until;
-    uint64_t pointer_key;           // where and which pointer was last drawn (0 = none)
-    CGImageRef page;                // the last snapshot, to redraw the pointer without another
+    double last_shot;
     int shots;
 };
 
@@ -107,8 +104,6 @@ static uint64_t layer_signature(CALayer *l)
     return h;
 }
 
-struct pointer { CGImageRef image; CGRect rect; };   // rect in tunnel pixels, top-left origin
-
 // The pixels of a snapshot already in the tunnel's size and format, without copying them; NULL otherwise.
 static CFDataRef as_is(CGImageRef page)
 {
@@ -145,10 +140,10 @@ static void difference(const uint8_t *a, const uint8_t *b, int r[4])
     r[0] = x0 & ~1; r[1] = y0; r[2] = MIN(TW, (x1 + 1) & ~1); r[3] = y1;
 }
 
-// The page (and the pointer) as the tunnel's overlay, published if it differs from what callers have.
-static void convert(struct suisui_overlay *c, CGImageRef page, struct pointer ptr)
+// The page as the tunnel's overlay, published if it differs from what callers have.
+static void convert(struct suisui_overlay *c, CGImageRef page)
 {
-    CFDataRef data = ptr.image ? NULL : as_is(page);
+    CFDataRef data = as_is(page);
     const uint8_t *px;
     uint8_t *mine = c->own[c->own[0] == c->front ? 1 : 0];
     if (data) {
@@ -165,12 +160,6 @@ static void convert(struct suisui_overlay *c, CGImageRef page, struct pointer pt
         CGColorSpaceRelease(cs);
         CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
         CGContextDrawImage(ctx, CGRectMake(fx, TH - fy - fh, fw, fh), page);
-        if (ptr.image) {
-            CGRect r = ptr.rect;
-            r.origin.x = fx + r.origin.x * fw / TW;
-            r.origin.y = TH - (fy + r.origin.y * fh / TH) - r.size.height;
-            CGContextDrawImage(ctx, r, ptr.image);
-        }
         CGContextRelease(ctx);
         px = mine;
     }
@@ -197,51 +186,12 @@ static void convert(struct suisui_overlay *c, CGImageRef page, struct pointer pt
     if (old) CFRelease(old);
 }
 
-// The pointer while the user moves it, over the page: its rect in the page's own pixels scaled to the tunnel.
-static struct pointer pointer_over(struct suisui_overlay *c, WKWebView *v, double t)
-{
-    struct pointer ptr = {0};
-    if (t > c->pointer_until || !v.window) return ptr;
-    NSPoint at = [v convertPoint:[v.window convertPointFromScreen:NSEvent.mouseLocation] fromView:nil];
-    NSSize size = v.bounds.size;
-    if (!v.isFlipped) at.y = size.height - at.y;
-    if (at.x < 0 || at.y < 0 || at.x >= size.width || at.y >= size.height) return ptr;
-    NSCursor *cursor = NSCursor.currentSystemCursor ?: NSCursor.arrowCursor;
-    NSImage *img = cursor.image;
-    NSPoint hot = cursor.hotSpot;
-    // Tunnel pixels per page point, before convert() fits the page.
-    double k = MIN(TW / size.width, TH / size.height);
-    NSRect r = NSMakeRect(0, 0, img.size.width * k, img.size.height * k);
-    ptr.image = [img CGImageForProposedRect:&r context:nil hints:nil];
-    if (!ptr.image) return ptr;
-    CGImageRetain(ptr.image);
-    ptr.rect = CGRectMake((at.x - hot.x) * TW / size.width, (at.y - hot.y) * TH / size.height,
-                          img.size.width * k, img.size.height * k);
-    return ptr;
-}
-
-// Where the pointer would be drawn now, and with which image (0 = not drawn): a still pointer needs no new overlay.
-static uint64_t pointer_key(struct suisui_overlay *c, WKWebView *v, double t)
-{
-    if (t > c->pointer_until || !v.window) return 0;
-    NSPoint at = [v.window convertPointFromScreen:NSEvent.mouseLocation];
-    uint64_t key = ((uint64_t)(uint32_t)lround(at.x) << 32) ^ (uint32_t)lround(at.y);
-    return (key ^ (uint64_t)(uintptr_t)(__bridge void *)NSCursor.currentSystemCursor) | 1;
-}
-
 // Converts page (retained by the caller, released here) off the main thread, then lets the next tick run.
-static void publish(struct suisui_overlay *c, WKWebView *v, CGImageRef page, double t)
+static void publish(struct suisui_overlay *c, CGImageRef page)
 {
-    struct pointer ptr = pointer_over(c, v, t);
-    c->pointer_key = pointer_key(c, v, t);
-    if (c->page != page) {
-        if (c->page) CGImageRelease(c->page);
-        c->page = CGImageRetain(page);
-    }
     dispatch_async(c->queue, ^{
-        convert(c, page, ptr);
+        convert(c, page);
         CGImageRelease(page);
-        if (ptr.image) CGImageRelease(ptr.image);
         dispatch_async(dispatch_get_main_queue(), ^{ c->in_flight = false; });
     });
 }
@@ -253,15 +203,7 @@ static void tick(struct suisui_overlay *c)
     // A tick per frame: the timer's jitter must not make every other one look too early.
     if (c->in_flight || c->stopping || t - c->last_shot < MIN_GAP * 0.8) return;
     uint64_t layers = layer_signature(v.layer);
-    bool page_changed = layers != c->layers || t - c->last_shot > CHECK_EVERY || !c->page;
-    // The pointer alone: drawn again over the last snapshot, only when it moved, changed or must go.
-    if (!page_changed) {
-        if (c->page && pointer_key(c, v, t) != c->pointer_key) {
-            c->in_flight = true;
-            publish(c, v, CGImageRetain(c->page), t);
-        }
-        return;
-    }
+    if (layers == c->layers && t - c->last_shot <= CHECK_EVERY && c->shots) return;
     c->in_flight = true;
     c->last_shot = t;
     c->layers = layers;
@@ -278,7 +220,7 @@ static void tick(struct suisui_overlay *c)
         if (c->shots++ == 0)
             say(c, SUISUI_LOG_INFO, "showing the app's player over the film (%zux%zu snapshots, %.0f ms)",
                 CGImageGetWidth(page), CGImageGetHeight(page), (done - t) * 1000);
-        publish(c, v, CGImageRetain(page), done);
+        publish(c, CGImageRetain(page));
     }];
 }
 
@@ -298,11 +240,6 @@ struct suisui_overlay *suisui_overlay_start(void (*log)(void *, int, const char 
         c->webview = (void *)CFBridgingRetain(v);
         if (!set_occlusion_detection(v, false, &c->occlusion_was))
             say(c, SUISUI_LOG_WARN, "player controls: this WebKit can't keep a covered page live");
-        c->monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged
-                                                           handler:^NSEvent *(NSEvent *e) {
-            c->pointer_until = now() + POINTER_FOR;
-            return e;
-        }];
         c->timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
         dispatch_source_set_timer(c->timer, DISPATCH_TIME_NOW, (uint64_t)(MIN_GAP * NSEC_PER_SEC), NSEC_PER_MSEC);
         dispatch_source_set_event_handler(c->timer, ^{ tick(c); });
@@ -338,13 +275,12 @@ void suisui_overlay_stop(struct suisui_overlay *c)
 {
     if (c) __atomic_store_n(&c->log, NULL, __ATOMIC_RELEASE);
     if (!c) return;
-    // The main thread owns the timer, the monitor and the web view, and frees c once no snapshot is pending. Never
+    // The main thread owns the timer and the web view, and frees c once no snapshot is pending. Never
     // waited for: the app's main thread may be the one tearing mpv down.
     __block void (^reap)(void);
     reap = ^{
         c->stopping = true;
         if (c->timer) { dispatch_source_cancel(c->timer); c->timer = NULL; }
-        if (c->monitor) { [NSEvent removeMonitor:c->monitor]; c->monitor = nil; }
         if (c->webview) {
             set_occlusion_detection((__bridge WKWebView *)c->webview, c->occlusion_was, NULL);
             CFRelease(c->webview);
@@ -353,7 +289,6 @@ void suisui_overlay_stop(struct suisui_overlay *c)
         if (c->in_flight) { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC),
                                            dispatch_get_main_queue(), reap); return; }
         dispatch_sync(c->queue, ^{});
-        if (c->page) CGImageRelease(c->page);
         if (c->front_data) CFRelease(c->front_data);
         free(c->own[0]);
         free(c->own[1]);

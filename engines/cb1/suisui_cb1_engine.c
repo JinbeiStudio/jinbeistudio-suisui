@@ -45,7 +45,7 @@ struct suisui_engine {
     unsigned frames;
     // Interface overlay: BGRA texture, sRGB decode and PQ encode tables, and CB1's inverse of the film's colour
     // decode (column-major for GLSL), so overlay pixels survive the TV's Dolby processing.
-    pl_tex gui, degamma, pq;
+    pl_tex gui, degamma, pq, pointer, blank;
     bool lut_linear;
     double lut_nits;
     float ov_decode[9], ov_offset[3], ov_linear[9];
@@ -158,6 +158,8 @@ void suisui_destroy(struct suisui_engine *e)
     pl_tex_destroy(gpu, &e->packed);
     pl_tex_destroy(gpu, &e->scaled);
     pl_tex_destroy(gpu, &e->gui);
+    pl_tex_destroy(gpu, &e->pointer);
+    pl_tex_destroy(gpu, &e->blank);
     pl_tex_destroy(gpu, &e->degamma);
     pl_tex_destroy(gpu, &e->pq);
     pl_dispatch_destroy(&e->dp);
@@ -173,10 +175,38 @@ void suisui_destroy(struct suisui_engine *e)
 // CB1's tunnel code rules on the GPU: reads the rebuilt codes (self and its pair partner), quantizes as
 // CB1_SOURCE_CODES_GLSL, embeds the packets (CB1_PACKET_GLSL) and writes the carrier bytes (CB1_CARRIER_GLSL),
 // swizzled to the BGRA byte order of the display surface.
-static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int w, int h, unsigned black_y,
-                     const unsigned margins[4], bool overlay, const uint32_t *packets, unsigned count)
+// The pointer in its own small texture; a transparent 1x1 one stands in for whatever is missing (so the shader always
+// has both images bound). False if the GPU refused it.
+static bool upload_pointer(struct suisui_engine *e, const struct suisui_frame *f)
 {
     pl_gpu gpu = e->vk->gpu;
+    if (!e->blank) {
+        uint8_t clear[4] = {0};
+        e->blank = pl_tex_create(gpu, pl_tex_params(.w = 1, .h = 1, .format = pl_find_named_fmt(gpu, "bgra8"),
+                                                    .sampleable = true, .initial_data = clear));
+        if (!e->blank) return false;
+    }
+    if (!f->pointer) return true;
+    bool fresh = !e->pointer || e->pointer->params.w != f->pointer_w || e->pointer->params.h != f->pointer_h;
+    if (fresh) {
+        pl_tex_destroy(gpu, &e->pointer);
+        e->pointer = pl_tex_create(gpu, pl_tex_params(.w = f->pointer_w, .h = f->pointer_h, .sampleable = true,
+                                                      .format = pl_find_named_fmt(gpu, "bgra8"), .host_writable = true));
+        if (!e->pointer) return false;
+    }
+    if (!fresh && !f->pointer_changed) return true;
+    return pl_tex_upload(gpu, pl_tex_transfer_params(.tex = e->pointer, .ptr = (void *)f->pointer,
+                                                     .row_pitch = f->pointer_stride));
+}
+
+static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int w, int h, unsigned black_y,
+                     const unsigned margins[4], bool overlay, const int pointer_rect[4], const uint32_t *packets,
+                     unsigned count)
+{
+    pl_gpu gpu = e->vk->gpu;
+    // The overlay pass draws the pointer too: with no overlay, an empty image stands in for it.
+    bool draw = overlay || pointer_rect[2] > 0;
+    int gui_on = overlay;
     if (!e->packed)
         e->packed = pl_tex_create(gpu, pl_tex_params(.w = TW, .h = TH, .format = pl_find_named_fmt(gpu, "rgba8"),
                                                      .renderable = true, .host_readable = true));
@@ -195,21 +225,26 @@ static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int 
         {.var = pl_var_mat3("overlay_decode"), .data = e->ov_decode, .dynamic = true},
         {.var = pl_var_vec3("overlay_offset"), .data = e->ov_offset, .dynamic = true},
         {.var = pl_var_mat3("overlay_linear"), .data = e->ov_linear, .dynamic = true},
+        {.var = pl_var_int("gui_on"), .data = &gui_on, .dynamic = true},
+        {.var = {.name = "pointer_rect", .type = PL_VAR_SINT, .dim_v = 4, .dim_m = 1, .dim_a = 1}, .data = pointer_rect,
+         .dynamic = true},
     };
     enum pl_tex_sample_mode lut_mode = e->lut_linear ? PL_TEX_SAMPLE_LINEAR : PL_TEX_SAMPLE_NEAREST;
-    struct pl_shader_desc desc[4] = {
+    struct pl_shader_desc desc[5] = {
         {.desc = {.name = "codes", .type = PL_DESC_SAMPLED_TEX},
          .binding = {.object = codes, .sample_mode = PL_TEX_SAMPLE_NEAREST}},
         {.desc = {.name = "subtitle_gui", .type = PL_DESC_SAMPLED_TEX},
-         .binding = {.object = e->gui, .sample_mode = PL_TEX_SAMPLE_NEAREST}},
+         .binding = {.object = overlay ? e->gui : e->blank, .sample_mode = PL_TEX_SAMPLE_NEAREST}},
         {.desc = {.name = "subtitle_degamma", .type = PL_DESC_SAMPLED_TEX},
          .binding = {.object = e->degamma, .sample_mode = lut_mode, .address_mode = PL_TEX_ADDRESS_CLAMP}},
         {.desc = {.name = "subtitle_pq", .type = PL_DESC_SAMPLED_TEX},
          .binding = {.object = e->pq, .sample_mode = lut_mode, .address_mode = PL_TEX_ADDRESS_CLAMP}},
+        {.desc = {.name = "pointer_image", .type = PL_DESC_SAMPLED_TEX},
+         .binding = {.object = pointer_rect[2] > 0 ? e->pointer : e->blank, .sample_mode = PL_TEX_SAMPLE_NEAREST}},
     };
     pl_shader sh = pl_dispatch_begin(e->dp);
     bool ok = pl_shader_custom(sh, &(struct pl_custom_shader) {
-        .header = overlay ? "#define CB1_NATIVE_OVERLAY 1\n" CB1_CARRIER_GLSL CB1_PACKET_GLSL CB1_SOURCE_CODES_GLSL
+        .header = draw ? "#define CB1_NATIVE_OVERLAY 1\n" CB1_CARRIER_GLSL CB1_PACKET_GLSL CB1_SOURCE_CODES_GLSL
                             CB1_COMPOSITE_HEADER_GLSL
                           : CB1_CARRIER_GLSL CB1_PACKET_GLSL CB1_SOURCE_CODES_GLSL,
         .body =
@@ -225,7 +260,14 @@ static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int 
             // CB1's source-space composition: the overlay pixel, converted through the inverse of the film's decode,
             // blended over each lane of the pixel pair (both feed the shared chroma).
             "#ifdef CB1_NATIVE_OVERLAY\n"
-            "vec4 g = texelFetch(subtitle_gui, pix, 0), gp = texelFetch(subtitle_gui, ivec2(px, pix.y), 0);\n"
+            "vec4 g = gui_on != 0 ? texelFetch(subtitle_gui, pix, 0) : vec4(0.0);\n"
+            "vec4 gp = gui_on != 0 ? texelFetch(subtitle_gui, ivec2(px, pix.y), 0) : vec4(0.0);\n"
+            // The pointer over the overlay, premultiplied "over", where its small image lies.
+            "ivec2 q = pix - pointer_rect.xy, qp = ivec2(px, pix.y) - pointer_rect.xy;\n"
+            "if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, pointer_rect.zw)))\n"
+            "    { vec4 m = texelFetch(pointer_image, q, 0); g = m + g * (1.0 - m.a); }\n"
+            "if (all(greaterThanEqual(qp, ivec2(0))) && all(lessThan(qp, pointer_rect.zw)))\n"
+            "    { vec4 m = texelFetch(pointer_image, qp, 0); gp = m + gp * (1.0 - m.a); }\n"
             "if (g.a > 0.0) self = cb1_gui_source(g, clamp(self, 0.0, 1.0));\n"
             "if (gp.a > 0.0) peer = cb1_gui_source(gp, clamp(peer, 0.0, 1.0));\n"
             "#endif\n"
@@ -236,8 +278,8 @@ static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int 
             "color = vec4(c.b, c.g, c.r, 1.0);\n",
         .input = PL_SHADER_SIG_NONE, .output = PL_SHADER_SIG_COLOR,
         .output_w = TW, .output_h = TH,
-        .variables = vars, .num_variables = overlay ? 8 : 5,
-        .descriptors = desc, .num_descriptors = overlay ? 4 : 1,
+        .variables = vars, .num_variables = draw ? 10 : 5,
+        .descriptors = desc, .num_descriptors = draw ? 5 : 1,
         .description = "Suisui: CB1 tunnel packing",
     });
     if (!ok) { pl_dispatch_abort(e->dp, &sh); return false; }
@@ -403,11 +445,18 @@ int suisui_pack(struct suisui_engine *e, const struct suisui_frame *f, uint8_t *
         e->last_w = f->w; e->last_h = f->h; e->last_size = f->dovi_size; e->last_location = f->chroma_location;
     }
     bool overlay = f->overlay && e->ov_ok && upload_overlay(e, f);
+    // The pointer needs the overlay's colour tables and conversion as well.
+    double nits = f->gui_nits > 0 ? f->gui_nits : PL_COLOR_SDR_WHITE;
+    bool pointer = f->pointer && f->pointer_w > 0 && f->pointer_h > 0 && e->ov_ok &&
+                   ((e->degamma && e->lut_nits == nits) || make_luts(e, nits));
+    pointer = upload_pointer(e, f) && pointer;
+    int pointer_rect[4] = {pointer ? f->pointer_x : 0, pointer ? f->pointer_y : 0, pointer ? f->pointer_w : 0,
+                           pointer ? f->pointer_h : 0};
     struct dvbridge_geometry g = {.source_width = f->w, .source_height = f->h, .x = dx, .y = dy, .width = pw,
                                   .height = ph, .target_width = TW, .target_height = TH};
     // While an overlay is shown (or held: a subtitle track is on), L5 reports the full frame, so the TV doesn't black
     // out what is drawn in the bars, nor re-adjust at every subtitle line.
-    dvbridge_set_overlay_visible(e->dv, overlay || f->overlay_hold);
+    dvbridge_set_overlay_visible(e->dv, overlay || pointer || f->overlay_hold);
     struct dvbridge_candidate *c = dvbridge_prepare_master_source_output(e->dv, f->dovi, f->dovi_size, f->pts, g,
                                                                          e->el_used, e->frames == 0);
     if (!c) { if (error) *error = "CB1 refused the metadata for Master transport"; return -5; }
@@ -417,7 +466,7 @@ int suisui_pack(struct suisui_engine *e, const struct suisui_frame *f, uint8_t *
     const uint32_t *packets = dvbridge_packets(c, &count);
     unsigned margins[4] = {0, 0, 0, 0};
     dvbridge_active_area(c, margins);
-    bool ok = gpu_pack(e, e->codes, dx, dy, pw, ph, black_y, margins, overlay, packets, count) &&
+    bool ok = gpu_pack(e, e->codes, dx, dy, pw, ph, black_y, margins, overlay, pointer_rect, packets, count) &&
               pl_tex_download(gpu, pl_tex_transfer_params(.tex = e->packed, .ptr = out, .row_pitch = out_stride));
     if (!ok) {
         dvbridge_candidate_destroy(c);

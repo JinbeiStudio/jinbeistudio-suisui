@@ -388,6 +388,60 @@ static void test_timing_for_lip_sync(void)
     suisui_session_close(s);
 }
 
+// The mouse as the test moves it: in tunnel pixels, on the TV or not.
+static int mouse_x = 500, mouse_y = 400, mouse_on = 1;
+static int fake_mouse(void *ctx, int *x, int *y)
+{
+    *x = mouse_x;
+    *y = mouse_y;
+    return mouse_on;
+}
+
+static void test_pointer_follows_the_mouse(void)
+{
+    engine_reset(0, 0, -1);
+    struct suisui_session_opts o = {.engine = engine_path, .cover = "none", .headless = 1, .pointer = 1,
+                                    .pointer_position = fake_mouse};
+    struct suisui_session *s = suisui_session_open(&o, NULL);
+    assert(s);
+    mouse_x = 500; mouse_y = 400; mouse_on = 1;
+    assert(play(s, 1, NULL) == 0);
+    assert(!last_for(1)->pointer);                // where the mouse starts isn't a move: no pointer yet
+    mouse_x = 600;
+    assert(suisui_session_ahead(s) == 1);         // moving: frames packed just in time
+    uint64_t id = 40;
+    struct suisui_frame f = frame_at((double)id);
+    suisui_session_submit(s, id, &f, NULL, release, (void *)(intptr_t)0);
+    assert(suisui_session_wait(s, id, NULL) == 0);
+    const struct fake_call *c = last_for((double)id);
+    assert(c->pointer && c->pointer_x == 600 - 3 && c->pointer_y == 400 - 3 && c->pointer_changed);   // tip on the mouse
+    // Packed, then the mouse moves before it shows: packed again where the mouse is now; the arrow isn't sent again.
+    f = frame_at((double)++id);
+    suisui_session_submit(s, id, &f, NULL, release, (void *)(intptr_t)0);
+    usleep(100000);
+    mouse_x = 700;
+    assert(suisui_session_wait(s, id, NULL) == 0);
+    c = last_for((double)id);
+    assert(packs_of((double)id) == 2 && c->pointer_x == 700 - 3 && !c->pointer_changed);
+    // Off the TV: gone.
+    mouse_on = 0;
+    f = frame_at((double)++id);
+    suisui_session_submit(s, id, &f, NULL, release, (void *)(intptr_t)0);
+    assert(suisui_session_wait(s, id, NULL) == 0);
+    assert(!last_for((double)id)->pointer);
+    // Back, still: it hides a moment after the last move.
+    mouse_on = 1;
+    mouse_x = 800;
+    suisui_session_ahead(s);
+    usleep(3200000);
+    f = frame_at((double)++id);
+    suisui_session_submit(s, id, &f, NULL, release, (void *)(intptr_t)0);
+    assert(suisui_session_wait(s, id, NULL) == 0);
+    assert(!last_for((double)id)->pointer);
+    assert(suisui_session_ahead(s) > 1);
+    suisui_session_close(s);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 3);
@@ -416,6 +470,7 @@ int main(int argc, char **argv)
     test_failed_upload_is_redone_whole();
     test_subtitle_hold_and_white_level();
     test_timing_for_lip_sync();
+    test_pointer_follows_the_mouse();
     puts("session: all tests passed");
     return 0;
 }

@@ -22,6 +22,10 @@ int suisui_pack(struct suisui_engine *e, const struct suisui_frame *f, unsigned 
         c->pts = f->pts;
         c->overlay = f->overlay != NULL;
         c->changed = f->overlay_changed;
+        c->pointer = f->pointer != NULL;
+        c->pointer_x = f->pointer_x;
+        c->pointer_y = f->pointer_y;
+        c->pointer_changed = f->pointer_changed;
         c->out = out;
         c->hold = f->overlay_hold;
         c->gui_nits = f->gui_nits;

@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include "suisui_common.h"
 
-#define SUISUI_ENGINE_API 5
+#define SUISUI_ENGINE_API 6
 
 struct suisui_frame {
     int w, h;                       /* picture size; w must be 3840, h <= 2160 */
@@ -44,6 +44,13 @@ struct suisui_frame {
     int overlay_hold;
     /* White level of the overlay in nits; 0 = 203 (BT.2408 graphics white). */
     double gui_nits;
+    /* A pointer drawn over everything, its top-left corner at (pointer_x, pointer_y) in the tunnel raster: premultiplied
+     * BGRA, pointer_w x pointer_h, pointer_stride bytes per row; uploaded when pointer_changed. Small, and kept apart
+     * from the overlay, so it follows the mouse without the overlay being rebuilt (as Kodi draws its own pointer into
+     * its interface at each frame). NULL = none. */
+    const uint8_t *pointer;
+    size_t pointer_stride;
+    int pointer_w, pointer_h, pointer_x, pointer_y, pointer_changed;
 };
 
 enum { SUISUI_TRANSFER_PQ = 0, SUISUI_TRANSFER_HLG = 1, SUISUI_TRANSFER_SDR = 2 };

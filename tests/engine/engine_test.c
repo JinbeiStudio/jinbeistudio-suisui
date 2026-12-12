@@ -404,6 +404,49 @@ static void test_overlay_upload_in_part_or_whole(void)
     av_free(m);
 }
 
+// The pointer, drawn by the engine from its own small image: it changes the picture where it lies and nowhere else
+// below the metadata rows, and one partly off the edges is drawn safely.
+static void test_pointer_is_drawn_in_place(void)
+{
+    size_t bytes;
+    AVDOVIMetadata *m = metadata(0, &bytes);
+    struct picture bl = picture(TW, TH, -1);
+    enum { PW = 44, PH = 64, X = 1200, Y = 1000 };
+    uint8_t *arrow = malloc(PW * PH * 4);
+    for (int i = 0; i < PW * PH * 4; i++) arrow[i] = 255;     // an opaque white square
+    uint8_t *plain = malloc((size_t)TW * TH * 4);
+    struct suisui_frame f = frame(bl, m, bytes, 0);
+    fresh_engine();
+    assert(packs(&f, NULL) == 0);
+    memcpy(plain, out, (size_t)TW * TH * 4);
+    f.pointer = arrow; f.pointer_stride = PW * 4; f.pointer_w = PW; f.pointer_h = PH;
+    f.pointer_x = X; f.pointer_y = Y; f.pointer_changed = 1;
+    fresh_engine();
+    assert(packs(&f, NULL) == 0);
+    bool inside_changed = false;
+    for (int y = 64; y < TH; y++) {
+        const uint8_t *a = plain + (size_t)y * TW * 4, *b = out + (size_t)y * TW * 4;
+        if (y >= Y && y < Y + PH) {
+            // Outside the pointer's columns (and its chroma partner), this row is untouched.
+            assert(!memcmp(a, b, (size_t)(X - 2) * 4));
+            assert(!memcmp(a + (size_t)(X + PW + 2) * 4, b + (size_t)(X + PW + 2) * 4, (size_t)(TW - X - PW - 2) * 4));
+            inside_changed |= memcmp(a + (size_t)X * 4, b + (size_t)X * 4, PW * 4) != 0;
+        } else {
+            assert(!memcmp(a, b, (size_t)TW * 4));
+        }
+    }
+    assert(inside_changed);
+    // Partly off the left top, then the right bottom: drawn where it overlaps, nothing read or written outside.
+    f.pointer_x = -20; f.pointer_y = -30;
+    assert(packs(&f, NULL) == 0);
+    f.pointer_x = TW - 10; f.pointer_y = TH - 10; f.pointer_changed = 0;
+    assert(packs(&f, NULL) == 0);
+    free(plain);
+    free(arrow);
+    free_picture(bl);
+    av_free(m);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 3 || argc == 4);
@@ -436,6 +479,7 @@ int main(int argc, char **argv)
     test_bars_are_coded_black();
     test_refuses_bad_input();
     test_overlay_upload_in_part_or_whole();
+    test_pointer_is_drawn_in_place();
     // Every shader compiled so far was written at once, each to its own file.
     char dir[300];
     snprintf(dir, sizeof(dir), "%s/Library/Caches/Suisui/cb1-shaders", home);

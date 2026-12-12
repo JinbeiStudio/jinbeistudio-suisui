@@ -9,5 +9,6 @@ struct fake_call {
     const void *out;            /* the display surface it packed into */
     int hold;                   /* overlay_hold */
     double gui_nits;
+    int pointer, pointer_x, pointer_y, pointer_changed;   /* the pointer it was given (pointer = 0: none) */
 };
 #endif

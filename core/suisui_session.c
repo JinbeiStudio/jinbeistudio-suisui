@@ -326,16 +326,9 @@ struct suisui_session *suisui_session_open(const struct suisui_session_opts *o, 
         cover_path = NULL;
     }
     s->dump = o->dump && o->dump[0] ? strdup(o->dump) : NULL;
-    struct suisui_display_opts d = {.internal = o->internal, .headless = o->headless, .refresh_hz = o->refresh_hz, .cover_path = cover_path,
-                                    .cover_screen = o->cover_screen, .log = o->log, .log_ctx = o->log_ctx};
-    s->disp = suisui_display_open(&d, error);
-    if (!s->disp) {
-        suisui_session_close(s);
-        return NULL;
-    }
-    // Once the cover is up and before the first frame: the player's own screen stays on the TV until the film is
-    // ready, then one blink takes it to Dolby Vision.
-    if (o->mode_switch && o->mode_switch[0]) {
+    bool switching = o->mode_switch && o->mode_switch[0];
+    const char *watchdog[9] = {NULL};
+    if (switching) {
         if (strchr(o->mode_switch, '/')) snprintf(s->mode_program, sizeof(s->mode_program), "%s", o->mode_switch);
         else beside_me(o->mode_switch, s->mode_program, sizeof(s->mode_program));
         // Kept for close: the caller's strings may be gone by then.
@@ -347,6 +340,23 @@ struct suisui_session *suisui_session_open(const struct suisui_session_opts *o, 
             s->restore[i] = s->restore_buf + used;
             used += n;
         }
+        // An app that quits or crashes never closes the session: the cover, which outlives it, restores the mode then.
+        if (s->restore[0]) {
+            watchdog[0] = s->mode_program;
+            for (int i = 0; s->restore[i]; i++) watchdog[i + 1] = s->restore[i];
+        }
+    }
+    struct suisui_display_opts d = {.internal = o->internal, .headless = o->headless, .refresh_hz = o->refresh_hz, .cover_path = cover_path,
+                                    .cover_screen = o->cover_screen, .log = o->log, .log_ctx = o->log_ctx,
+                                    .restore_argv = watchdog[0] ? watchdog : NULL};
+    s->disp = suisui_display_open(&d, error);
+    if (!s->disp) {
+        suisui_session_close(s);
+        return NULL;
+    }
+    // Once the cover is up and before the first frame: the player's own screen stays on the TV until the film is
+    // ready, then one blink takes it to Dolby Vision.
+    if (switching) {
         if (!run(s, s->mode_program, o->mode_switch_args)) {
             *error = "display mode switch failed";
             suisui_session_close(s);

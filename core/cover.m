@@ -1,9 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 // Covers a screen with a black panel that never takes focus (the player's app keeps the keyboard and remote), above
 // everything and on every Space. With the menu bar set to hide, WindowServer then has nothing to redraw there.
-// Prints "ready" once shown; leaves with the process that started it.
-// Usage: suisui-cover <seconds> [screen name; default: the first external screen]
+// Prints "ready" once shown; leaves with the process that started it, first running the restore command if one is given
+// (the app died without closing: the TV goes back to its mode). Stopped with a signal, it runs nothing.
+// Usage: suisui-cover <seconds> [screen name; default: the first external screen] [restore program [arguments]]
 #import <Cocoa/Cocoa.h>
+#include <spawn.h>
+#include <sys/wait.h>
+extern char **environ;
 // A panel that can never take the keyboard: a non-activating panel may still become the key window, and keys then go
 // to the cover (macOS beeps) instead of the player's app.
 @interface CoverPanel : NSPanel
@@ -23,7 +27,25 @@ int main(int argc, char **argv) { @autoreleasepool {
     CGDirectDisplayID display = [x.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
     if (want ? [x.localizedName containsString:want] : !CGDisplayIsBuiltin(display)) { sc = x; break; }
   }
-  if (!sc) { fprintf(stderr, "suisui-cover: no %s screen\n", want ? want.UTF8String : "external"); return 1; }
+  char **restore = argc > 3 ? argv + 3 : NULL;
+  static dispatch_source_t parent;
+  parent = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, getppid(), DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+  dispatch_source_set_event_handler(parent, ^{
+    pid_t pid;
+    int status;
+    if (restore && !posix_spawn(&pid, restore[0], NULL, NULL, restore, environ)) waitpid(pid, &status, 0);
+    exit(0);
+  });
+  dispatch_resume(parent);
+  if (getppid() == 1) exit(0);
+  if (!sc) {
+    fprintf(stderr, "suisui-cover: no %s screen\n", want ? want.UTF8String : "external");
+    if (!restore) return 1;
+    // No screen to cover, but still the watchdog that restores the mode.
+    puts("ready"); fflush(stdout);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
+    [app run];
+  }
   NSNumber *screen_id = sc.deviceDescription[@"NSScreenNumber"];
   NSPanel *w = [[CoverPanel alloc] initWithContentRect:sc.frame
                                           styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
@@ -48,11 +70,6 @@ int main(int argc, char **argv) { @autoreleasepool {
   }];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     puts("ready"); fflush(stdout); });
-  static dispatch_source_t parent;
-  parent = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, getppid(), DISPATCH_PROC_EXIT, dispatch_get_main_queue());
-  dispatch_source_set_event_handler(parent, ^{ exit(0); });
-  dispatch_resume(parent);
-  if (getppid() == 1) exit(0);
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
   [app run];
 }}

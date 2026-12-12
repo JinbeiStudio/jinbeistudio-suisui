@@ -45,7 +45,7 @@ hands it to the Mac's display controller without going through macOS's composito
 | Subtitles and on-screen messages | Drawn into the film, in its own colour coding, as CB1 does for Kodi | end-to-end |
 | Pause | A paused picture follows new subtitles, messages and controls | end-to-end, unit tests |
 | Seek, dropped frames | The picture on screen is never overwritten | unit tests |
-| TV mode | Switched to Dolby Vision at the film's rate before the first frame, and back at the end | end-to-end (stand-in switcher) |
+| TV mode | Switched to Dolby Vision at the film's rate before the first frame, and back at the end, even when the app quits or crashes mid-film (the cover outlives it and restores the mode) | end-to-end (stand-in switcher), cover-restore |
 | Low-latency Dolby Vision | For TVs and projectors without TV-led (or `output=lldv`): mpv maps the film to the TV's own target, read from its EDID, with `bt.2390` | end-to-end (stand-in switcher), unit tests (EDID) |
 | Lip sync | The player knows when each frame reaches the screen | unit and end-to-end tests |
 | Mouse pointer | Drawn by the engine at the last moment before each frame, as Kodi draws its own: about one frame behind the mouse, moving at the film's rate | unit and engine tests |

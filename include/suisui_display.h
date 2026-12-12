@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include "suisui_common.h"
 
-#define SUISUI_DISPLAY_API 2
+#define SUISUI_DISPLAY_API 3
 
 
 struct suisui_display_opts {
@@ -27,6 +27,8 @@ struct suisui_display_opts {
     int headless;               /* 1 (tests): no screen at all; a simulated one takes a queued frame each refresh */
     double refresh_hz;          /* the link's expected refresh (the film's rate once switched); 0 = 24. Measured
                                  * on a real screen from the first frames on; the simulated screen's rate */
+    const char *const *restore_argv;  /* program and arguments (NULL-terminated) the cover runs if this process dies
+                                       * without closing: puts the TV back in its mode. NULL = none */
 };
 
 struct suisui_display_stats {

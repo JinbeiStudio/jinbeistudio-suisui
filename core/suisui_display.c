@@ -176,7 +176,8 @@ static void start_cover(struct suisui_display *d)
     const char *path = d->o.cover_path;
     if (!path || !path[0])
         return;
-    char *argv[] = {(char *)path, "86400", (char *)(d->o.cover_screen ? d->o.cover_screen : ""), NULL};
+    char *argv[16] = {(char *)path, "86400", (char *)(d->o.cover_screen ? d->o.cover_screen : "")};
+    for (int i = 0; d->o.restore_argv && d->o.restore_argv[i] && i < 12; i++) argv[3 + i] = (char *)d->o.restore_argv[i];
     /* The cover prints a line once it is in place: until then WindowServer is still drawing that screen, and each
      * of its swaps takes a refresh from ours. */
     int fd[2] = {-1, -1};

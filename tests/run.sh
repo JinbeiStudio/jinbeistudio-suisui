@@ -68,6 +68,7 @@ for g in $groups; do
       ;;
     e2e)
       mpv=$root/players/mpv/mpv/build/mpv clips=$PWD/clips/out
+      check cover-restore e2e/cover_restore.sh $root/build/suisui-cover
       if ! engine_runs; then echo "  skip  e2e ($(cat $out/engine-probe.log | tail -1))"; skipped=$((skipped + 1)); continue; fi
       [[ -d $clips ]] || build clips/make-clips.sh
       check mpv-p81-4k e2e/mpv_play.sh $mpv $clips/p81-2160.mkv 2

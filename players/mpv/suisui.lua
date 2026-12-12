@@ -15,14 +15,19 @@
 --   output=auto          auto: TV-led if the TV offers it, else low-latency; tvled or lldv to choose
 --   lldv_peak=           low-latency target in nits (default: the TV's, from its EDID; 1000 if it can't be read)
 --   lldv_curve=bt.2390   mpv's tone mapping in low-latency (closest to the LG C4's own Dolby Vision playback)
+--   match_range=yes      match content: other videos switch the TV to HDR10 (HDR10, HLG) or SDR, as Kodi and Apple TV do
+--   match_rate=yes       match content: the TV at the video's frame rate (or a multiple: 25 fps at 50 Hz)
 --   mode=suisui-mode     the program that switches the TV's mode (tests use a stand-in)
 
 local opts = { screen = "", overlay = "", enabled = "yes", hwdec = "videotoolbox-copy", gui_nits = "",
-               subtitle_hold = "yes", pointer = "yes", output = "auto", lldv_peak = "", lldv_curve = "bt.2390", mode = "suisui-mode" }
+               subtitle_hold = "yes", pointer = "yes", output = "auto", lldv_peak = "", lldv_curve = "bt.2390",
+               match_range = "yes", match_rate = "yes", mode = "suisui-mode" }
 require("mp.options").read_options(opts, "suisui")
 
 local saved                 -- vo, hwdec and video-sync to restore after a TV-led film
 local lldv                  -- low-latency: the peak pinned and the settings to restore
+local dv_file               -- this file is Suisui's (TV-led or low-latency): match content leaves it alone
+local matched, going_back   -- match content switched the TV; the timer taking it back between files
 
 -- Profiles the engine rebuilds: 5, 7 (both layers), 8 and 10 (AV1), up to 3840 wide.
 local function tv_led(t)
@@ -76,6 +81,50 @@ local function stop()
     saved = nil
 end
 
+-- Match content, as Kodi's "adjust refresh rate" and HDR switching: the TV in the video's range at its rate, back to
+-- its mode a moment after the video ends, so the next episode doesn't blink. suisui-mode only picks modes the TV offers.
+local function mode_now(...)
+    mp.command_native({ name = "subprocess", args = { opts.mode, ... }, playback_only = false })
+end
+
+local function cancel_back()
+    if going_back then going_back:kill(); going_back = nil end
+end
+
+local function match_back(now)
+    cancel_back()
+    if not matched then return end
+    if now then matched = false; mode_now("back"); return end
+    going_back = mp.add_timeout(3, function() going_back = nil; matched = false; mode_now("back") end)
+end
+
+-- On a window on the Mac's own screen, the TV isn't playing it (names unknown, as in apps: assumed the TV).
+local function on_tv()
+    local names = mp.get_property_native("display-names") or {}
+    if #names == 0 then return true end
+    for _, n in ipairs(names) do if not n:find("^Built%-in") then return true end end
+    return false
+end
+
+local function match(gamma)
+    if dv_file or not on_tv() then return end
+    local range = opts.match_range == "yes" and ((gamma == "pq" or gamma == "hlg") and "hdr10" or "sdr") or "rate"
+    local fps = 0
+    if opts.match_rate == "yes" then
+        for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+            if t.type == "video" and t.selected then fps = t["demux-fps"] or 0 end
+        end
+    end
+    if range == "rate" and fps == 0 then return end
+    cancel_back()
+    matched = true
+    mode_now(range, string.format("%.3f", fps))
+end
+
+mp.observe_property("video-params/gamma", "string", function(_, gamma)
+    if gamma and gamma ~= "auto" and (opts.match_range == "yes" or opts.match_rate == "yes") then match(gamma) end
+end)
+
 local function start(fps)
     saved = { vo = mp.get_property("vo"), hwdec = mp.get_property("hwdec"), sync = mp.get_property("video-sync") }
     -- The engine reads the decoded frames from memory: the Mac's decoder with a copy back, or software (AV1 and
@@ -99,14 +148,18 @@ end
 
 -- Tracks aren't selected yet here: the first video track decides, as mpv's own default pick.
 mp.add_hook("on_preloaded", 50, function()
+    dv_file = false
     for _, t in ipairs(mp.get_property_native("track-list") or {}) do
         if t.type == "video" and not t.image then
             if opts.enabled ~= "yes" or not t["dolby-vision-profile"] then return end
             local info = opts.output == "tvled" and {} or tv_info()
             local tvled_offered = info.dolbytv ~= "no"
+            -- Suisui's own switch keeps the mode saved by match content and goes back to it at the end.
             if opts.output ~= "lldv" and tvled_offered and tv_led(t) then
+                dv_file = true; cancel_back(); matched = false
                 start(t["demux-fps"])
             elseif opts.output == "lldv" or (opts.output == "auto" and info.dolby == "yes") then
+                dv_file = true; cancel_back(); matched = false
                 lldv_start(t["demux-fps"], info)
             end
             return
@@ -122,4 +175,5 @@ mp.observe_property("audio-out-params/format", "string", function(_, format)
     mp.set_property("video-sync", passthrough and "display-vdrop" or "display-resample")
 end)
 
-mp.register_event("end-file", stop)
+mp.register_event("end-file", function() stop(); match_back(false) end)
+mp.register_event("shutdown", function() match_back(true) end)

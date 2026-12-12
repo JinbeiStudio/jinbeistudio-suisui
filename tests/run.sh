@@ -52,6 +52,8 @@ for g in $groups; do
       check display-pick $out/display_pick_test
       build clang $CFLAGS $SAN -I$root/core -o $out/edid_dv_test unit/edid_dv_test.c
       check edid-dv $out/edid_dv_test
+      build clang $CFLAGS $SAN -I$root/core -o $out/mode_pick_test unit/mode_pick_test.c
+      check mode-pick $out/mode_pick_test
       ;;
     engine)
       P=$root/engines/cb1/prefix

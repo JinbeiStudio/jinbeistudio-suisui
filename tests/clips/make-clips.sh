@@ -58,6 +58,10 @@ JSON
   mkvmerge -q -o out/p81-2160-topleft.mkv --default-duration 0:24p work/tl-dv.hevc
 fi
 # And one without Dolby Vision, which must play as usual.
+# Match content: HDR10 without Dolby Vision, at 25 fps (the TV's HDR10 mode at 25 or 50 Hz).
+[[ -f out/hdr10-25.mkv ]] || $ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=1920x1080:r=25,format=yuv420p10le" -t 2 \
+  -c:v libx265 -preset ultrafast -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc" \
+  -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc out/hdr10-25.mkv
 [[ -f out/plain.mkv ]] || $ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=1920x1080:r=24" -t 2 -c:v libx264 \
   -preset ultrafast out/plain.mkv
 rm -rf work

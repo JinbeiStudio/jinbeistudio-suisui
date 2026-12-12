@@ -46,6 +46,7 @@ hands it to the Mac's display controller without going through macOS's composito
 | Pause | A paused picture follows new subtitles, messages and controls | end-to-end, unit tests |
 | Seek, dropped frames | The picture on screen is never overwritten | unit tests |
 | TV mode | Switched to Dolby Vision at the film's rate before the first frame, and back at the end, even when the app quits or crashes mid-film (the cover outlives it and restores the mode) | end-to-end (stand-in switcher), cover-restore |
+| Match content (other videos) | HDR10/HLG videos switch the TV to HDR10, SDR videos to SDR, at their frame rate or a multiple (25 fps at 50 Hz), as Kodi and Apple TV do; only modes the TV offers; back after the video | unit tests (mode choice on four kinds of TV), end-to-end (stand-in switcher) |
 | Low-latency Dolby Vision | For TVs and projectors without TV-led (or `output=lldv`): mpv maps the film to the TV's own target, read from its EDID, with `bt.2390` | end-to-end (stand-in switcher), unit tests (EDID) |
 | Lip sync | The player knows when each frame reaches the screen | unit and end-to-end tests |
 | Mouse pointer | Drawn by the engine at the last moment before each frame, as Kodi draws its own: about one frame behind the mouse, moving at the film's rate | unit and engine tests |
@@ -110,7 +111,7 @@ folder (`~/.config/mpv/scripts/`), then play as usual:
 players/mpv/mpv/build/mpv film.mkv
 ```
 
-Dolby Vision films play TV-led (or low-latency on a TV without TV-led); other files play as usual. Options in `~/.config/mpv/script-opts/suisui.conf`:
+Dolby Vision films play TV-led (or low-latency on a TV without TV-led); other videos switch the TV to their dynamic range and frame rate (match content). Options in `~/.config/mpv/script-opts/suisui.conf`:
 
 | Option | Default | |
 | --- | --- | --- |
@@ -120,6 +121,8 @@ Dolby Vision films play TV-led (or low-latency on a TV without TV-led); other fi
 | `pointer=` | `yes` | draw the mouse's pointer on the TV while it moves (macOS's own is hidden there during the film) |
 | `gui_nits=` | 203 | white of subtitles and controls, in nits |
 | `enabled=` | `yes` | `no` plays Dolby Vision films as mpv usually does |
+| `match_range=` | `yes` | match content: other videos switch the TV to HDR10 or SDR |
+| `match_rate=` | `yes` | match content: the TV at the video's frame rate (or a multiple) |
 | `output=` | `auto` | `auto`: TV-led if the TV offers it, else low-latency; `tvled` or `lldv` to choose |
 | `lldv_peak=` | the TV's | low-latency target in nits (read from the TV's EDID; 1000 if it can't be read) |
 | `lldv_curve=` | `bt.2390` | mpv's tone mapping in low-latency (closest to the LG C4's own Dolby Vision playback in frame comparisons) |

@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-// suisui-mode <dolbytv|dolby|hdr10|sdr> <fps> | back | info: puts the external display in the video's dynamic range at
-// its frame rate, as an Apple TV's "match content" does, then restores the mode saved before the first switch. info
-// prints which Dolby Vision modes the TV offers and its low-latency target from its EDID.
-// dolbytv = standard (TV-led) Dolby Vision, the one Suisui needs; dolby = low-latency Dolby Vision.
+// suisui-mode <dolbytv|dolby|hdr10|sdr|rate> <fps> | back | info: puts the external display in the video's dynamic range
+// at its frame rate, as an Apple TV's "match content" or Kodi does, then restores the mode saved before the first
+// switch. info prints which Dolby Vision modes the TV offers and its low-latency target from its EDID.
+// dolbytv = standard (TV-led) Dolby Vision, the one Suisui needs; dolby = low-latency Dolby Vision; rate = the frame
+// rate only. A TV without HDR10 (or SDR) modes still gets the rate; Dolby Vision is required.
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
 #include "edid_dv.h"
+#include "mode_pick.h"
 
 static bool has_builtin_screen(void) {
   CGDirectDisplayID ids[16];
@@ -90,7 +92,7 @@ static int print_info(id ext) {
 }
 
 int main(int argc, char **argv) { @autoreleasepool {
-  if (argc < 2) { fprintf(stderr, "usage: suisui-mode dolbytv|dolby|hdr10|sdr <fps> | back | info\n"); return 64; }
+  if (argc < 2) { fprintf(stderr, "usage: suisui-mode dolbytv|dolby|hdr10|sdr|rate <fps> | back | info\n"); return 64; }
   NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Suisui"];
   [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   NSString *state = [dir stringByAppendingPathComponent:@"saved-mode.plist"];
@@ -107,26 +109,33 @@ int main(int argc, char **argv) { @autoreleasepool {
     [[NSFileManager defaultManager] removeItemAtPath:state error:nil];
     printf("back: %s %.2f Hz\n", [saved[@"colorMode"] UTF8String], [saved[@"refreshRate"] doubleValue]);
   } else {
-    // dolbytv: standard (TV-led) Dolby Vision, for Suisui's passthrough output, where the TV decodes the film itself.
-    NSString *want = !strcmp(argv[1], "dolbytv") ? @"DolbyVision"
-                   : !strcmp(argv[1], "dolby") ? @"DolbyVisionLowLatency"
-                   : !strcmp(argv[1], "hdr10") ? @"HDR10_RGBFullRange" : @"RGBFullRange";
+    int want = !strcmp(argv[1], "dolbytv") ? SUISUI_RANGE_DV : !strcmp(argv[1], "dolby") ? SUISUI_RANGE_LLDV
+             : !strcmp(argv[1], "hdr10") ? SUISUI_RANGE_HDR : !strcmp(argv[1], "sdr") ? SUISUI_RANGE_SDR
+             : SUISUI_RANGE_KEEP;
     double fps = argc > 2 ? atof(argv[2]) : 0;
-    int width = [[current valueForKey:@"width"] intValue];
-    // The film's own rate first, then its smallest multiple the TV takes, else 60 Hz; the deepest colour at that rate.
-    id best = nil; double bestScore = 1e9;
-    for (id m in [ext valueForKey:@"availableModes"]) {
-      if ([[m valueForKey:@"width"] intValue] != width || ![colorMode(m) isEqual:want]) continue;
-      double score = 1e6;
-      for (int k = 1; k <= 5 && fps > 1; k++) if (fabs(rate(m) - fps * k) < 0.02) { score = k; break; }
-      if (score == 1e6 && fabs(rate(m) - 60) < 0.01) score = 100;
-      score -= depth(m) / 100.0;
-      if (score < bestScore) { best = m; bestScore = score; }
+    NSArray *modes = [ext valueForKey:@"availableModes"];
+    struct suisui_mode *list = calloc(modes.count + 1, sizeof(*list));
+    int n = 0, cur = -1;
+    for (id m in modes) {
+      list[n] = (struct suisui_mode){colorMode(m).UTF8String, [[m valueForKey:@"width"] intValue], rate(m), depth(m)};
+      if (cur < 0 && same(m, describe(current))) cur = n;
+      n++;
     }
-    if (!best) { printf("no %s mode\n", want.UTF8String); return 1; }
+    // The current mode may be missing from the list (a virtual one): compared as it is.
+    if (cur < 0) { list[n] = (struct suisui_mode){colorMode(current).UTF8String, [[current valueForKey:@"width"] intValue],
+                                                   rate(current), depth(current)}; cur = n++; }
+    int pick = suisui_mode_pick(list, n, cur, want, fps, want == SUISUI_RANGE_DV || want == SUISUI_RANGE_LLDV);
+    if (pick < 0 || pick >= (int)modes.count) {
+      printf(pick < 0 ? "no %s mode\n" : "%s: already in it\n", argv[1]);
+      return pick < 0 ? 1 : 0;
+    }
+    id best = modes[pick];
+    if (want != SUISUI_RANGE_KEEP && suisui_range_of(list[pick].color) != want) printf("no %s mode on this TV: frame rate only\n", argv[1]);
+    free(list);
     if (![[NSFileManager defaultManager] fileExistsAtPath:state]) [describe(current) writeToFile:state atomically:YES];
-    if (!same(current, describe(best))) apply(ext, best);
-    printf("%s: %.3f Hz %d-bit for a %.3f fps video\n", want.UTF8String, rate(best), depth(best), fps);
+    printf("%s: %s %.3f Hz %d-bit for a %.3f fps video\n", argv[1], colorMode(best).UTF8String, rate(best), depth(best), fps);
+    if (same(current, describe(best))) return 0;   // nothing to change: no blink
+    apply(ext, best);
   }
   // CADisplay applies the change asynchronously; leave it time before the process ends.
   [NSThread sleepForTimeInterval:1.5];

@@ -3,14 +3,14 @@
 class MpvSuisui < Formula
   desc "mpv with Suisui: standard (TV-led) Dolby Vision from a Mac to the TV"
   homepage "https://github.com/JinbeiStudio/jinbeistudio-suisui"
-  url "https://github.com/JinbeiStudio/jinbeistudio-suisui/archive/refs/tags/v0.1.1.tar.gz"
-  sha256 "3cab15794ba952356244b45b81d8911c0488b686c05530f04c474f193387ad6a"
-  version "0.1.1"
+  url "https://github.com/JinbeiStudio/jinbeistudio-suisui/archive/refs/tags/v0.1.2.tar.gz"
+  sha256 "7cb0620b4a56df6545efe7e52eec334c33e90551cae6984403bc4cd29d712c77"
+  version "0.1.2"
   license "GPL-2.0-or-later"
 
   bottle do
-    root_url "https://github.com/JinbeiStudio/jinbeistudio-suisui/releases/download/v0.1.1"
-    sha256 arm64_sequoia: "1b0ab50b2098bab561d370192560a4011a38745515605044d18be3398912fe75"
+    root_url "https://github.com/JinbeiStudio/jinbeistudio-suisui/releases/download/v0.1.2"
+    sha256 arm64_sequoia: "ff0447171a699c3bfd64baed43ff3cb0c949370492d275facc658cd069681a66"
   end
 
   depends_on "meson" => :build

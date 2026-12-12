@@ -3,14 +3,14 @@
 class MpvSuisui < Formula
   desc "mpv with Suisui: standard (TV-led) Dolby Vision from a Mac to the TV"
   homepage "https://github.com/JinbeiStudio/jinbeistudio-suisui"
-  url "https://github.com/JinbeiStudio/jinbeistudio-suisui/archive/refs/tags/v0.1.0.tar.gz"
-  sha256 "a6d01184dc1db292e8a8122f0f5a44f0b7d022fa195d8c2e266369524f90ec70"
-  version "0.1.0"
+  url "https://github.com/JinbeiStudio/jinbeistudio-suisui/archive/refs/tags/v0.1.1.tar.gz"
+  sha256 "3cab15794ba952356244b45b81d8911c0488b686c05530f04c474f193387ad6a"
+  version "0.1.1"
   license "GPL-2.0-or-later"
 
   bottle do
-    root_url "https://github.com/JinbeiStudio/jinbeistudio-suisui/releases/download/v0.1.0"
-    sha256 arm64_sequoia: "d0d7645bbb7cb92334f3c23287243f55af477373b29af83a9989c40e8af4a1d6"
+    root_url "https://github.com/JinbeiStudio/jinbeistudio-suisui/releases/download/v0.1.1"
+    sha256 arm64_sequoia: "1b0ab50b2098bab561d370192560a4011a38745515605044d18be3398912fe75"
   end
 
   depends_on "meson" => :build
@@ -82,20 +82,27 @@ class MpvSuisui < Formula
            "players/mpv/mpv/build/mpv", "build/libsuisui.dylib", "build/libsuisui-cb1.dylib",
            "build/libsuisui-webkit.dylib", "build/suisui-cover", "build/suisui-mode"
     pkgshare.install "players/mpv/suisui.lua"
+    # The script asks suisui-mode what the TV offers; apps started from Finder don't have Homebrew on their PATH.
     (bin/"mpv").write <<~SH
       #!/bin/bash
-      exec "#{libexec}/mpv" --script="#{pkgshare}/suisui.lua" "$@"
+      exec "#{libexec}/mpv" --script="#{pkgshare}/suisui.lua" --script-opts-append=suisui-mode="#{libexec}/suisui-mode" "$@"
     SH
+    bin.install_symlink libexec/"suisui-mode"
   end
 
   def caveats
     <<~EOS
-      Suisui switches the TV to Dolby Vision and plays through it. Options: --script-opts=suisui-mode=...
-      See https://github.com/JinbeiStudio/jinbeistudio-suisui for what is supported.
+      Dolby Vision films play TV-led through Suisui (or low-latency on TVs without TV-led).
+      `suisui-mode info` shows what your TV offers. Options go in ~/.config/mpv/script-opts/suisui.conf
+      (output=auto|tvled|lldv, screen=, hwdec=, ...): see https://github.com/JinbeiStudio/jinbeistudio-suisui
     EOS
   end
 
   test do
     assert_match "dvtunnel", shell_output("#{bin}/mpv --vo=help")
+    # The engine's libplacebo needs its shader compiler and Dolby Vision parser.
+    links = shell_output("otool -L #{libexec}/libplacebo.372.dylib")
+    %w[libshaderc_shared liblcms2 libdovi].each { |lib| assert_match lib, links }
+    assert_match(/dolbytv (yes|no)/, shell_output("#{bin}/suisui-mode info"))
   end
 end

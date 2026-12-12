@@ -382,3 +382,22 @@ Restore: `dither on`, `set HDR10_RGBFullRange 60 12` then `120 12`.
 
 If step 3 succeeds, the app route is: mpv renders → Apple's `HDRProcessor`/`HDRBackwardDisplayManagement` (works
 offline, Nov 26) → our metadata embedding → our own IOMFB swap. All userland, SIP on.
+
+### Owning the TV's screen instead of covering it — Dec 12
+- Measured with the chip's frame info (WindowServer swaps on the TV in 5 s, another app animating a window there at
+  30 fps): nothing 150; Suisui's black shielding cover 0–1; `CGDisplayCapture` 150; `CGDisplayCaptureWithOptions`
+  (`kCGCaptureNoFill`) 150. Capture no longer shields anything on macOS 27: the cover is the only working method.
+- Public display modes (`CGDisplayCopyAllDisplayModes`, 281 on the LG) carry resolution and refresh only, no colour
+  mode; the 84 Dolby Vision modes exist only in `CADisplay`. So `kCGConfigureForAppOnly` (auto-revert on exit) can't
+  select Dolby Vision.
+- `CGSConfigureDisplayEnabled(false)`: WindowServer stops (0 swaps), but the link goes down: our 48 swaps are accepted
+  and never shown. And `kCGConfigureForAppOnly` did NOT revert it at exit: the TV stayed disabled until re-enabled
+  with `CGSConfigureDisplayEnabled(true)` permanently. Dead end, and dangerous.
+- Not tried: `IOMobileFramebufferSwapSecureLayer` (protected-video layer; signature and entitlements unknown).
+- Direct-to-display (Apple's documented path: opaque full-screen Metal layer in a native full-screen Space): it does
+  bypass WindowServer's composition (48 Metal frames, 0 swaps reported by frame info; a small window over it brings
+  them back). But the frame info stops for that route and `IOMobileFramebufferCopyLayerDisplayedSurface` is refused
+  (0xe00002c1, Apple's processes only), so its bytes can't be checked; a Metal drawable is an ordinary BGRA layer, which
+  the chip colour-manages and dithers. Our own `===1` surface as the full-screen layer's contents is composited by
+  WindowServer (264 swaps, layer-0 CRC differs from our direct swap's): WindowServer won't carry the exact tunnel.
+  Verdict: the cover plus our own passthrough swaps remains the only working route.

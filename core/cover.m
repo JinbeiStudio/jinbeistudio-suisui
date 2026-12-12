@@ -16,6 +16,7 @@ extern char **environ;
 - (BOOL)canBecomeKeyWindow { return NO; }
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
+static NSWindow *cover;   // hidden before anything else: never black over another screen
 int main(int argc, char **argv) { @autoreleasepool {
   double secs = argc > 1 ? atof(argv[1]) : 5;
   NSApplication *app = [NSApplication sharedApplication];
@@ -31,6 +32,8 @@ int main(int argc, char **argv) { @autoreleasepool {
   static dispatch_source_t parent;
   parent = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, getppid(), DISPATCH_PROC_EXIT, dispatch_get_main_queue());
   dispatch_source_set_event_handler(parent, ^{
+    // The TV drops out while its mode changes and macOS would move the cover onto the Mac's screen: gone first.
+    [cover orderOut:nil];
     pid_t pid;
     int status;
     if (restore && !posix_spawn(&pid, restore[0], NULL, NULL, restore, environ)) waitpid(pid, &status, 0);
@@ -50,6 +53,7 @@ int main(int argc, char **argv) { @autoreleasepool {
   NSPanel *w = [[CoverPanel alloc] initWithContentRect:sc.frame
                                           styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                             backing:NSBackingStoreBuffered defer:NO screen:sc];
+  cover = w;
   w.backgroundColor = NSColor.blackColor; w.opaque = YES; w.hasShadow = NO;
   w.level = CGShieldingWindowLevel();
   w.becomesKeyOnlyIfNeeded = YES; w.hidesOnDeactivate = NO; w.ignoresMouseEvents = YES;
@@ -62,11 +66,16 @@ int main(int argc, char **argv) { @autoreleasepool {
                                                      queue:nil usingBlock:^(NSNotification *n) {
     bool there = false;
     for (NSScreen *x in NSScreen.screens) there |= [x.deviceDescription[@"NSScreenNumber"] isEqual:screen_id];
-    if (!there || ![w.screen.deviceDescription[@"NSScreenNumber"] isEqual:screen_id]) exit(0);
+    if (!there || ![w.screen.deviceDescription[@"NSScreenNumber"] isEqual:screen_id]) { [w orderOut:nil]; exit(0); }
+  }];
+  // Moved to another screen by macOS (the TV dropping out for a moment): gone at once.
+  [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidChangeScreenNotification object:w queue:nil
+                                                usingBlock:^(NSNotification *n) {
+    if (![w.screen.deviceDescription[@"NSScreenNumber"] isEqual:screen_id]) { [w orderOut:nil]; exit(0); }
   }];
   // Belt and braces: check twice a second too.
   [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
-    if (![w.screen.deviceDescription[@"NSScreenNumber"] isEqual:screen_id]) exit(0);
+    if (![w.screen.deviceDescription[@"NSScreenNumber"] isEqual:screen_id]) { [w orderOut:nil]; exit(0); }
   }];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     puts("ready"); fflush(stdout); });

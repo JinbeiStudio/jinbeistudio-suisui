@@ -379,12 +379,21 @@ static void test_timing_for_lip_sync(void)
     uint64_t shown = 1, period = 1;
     suisui_session_timing(s, &shown, &period);
     assert(!shown && !period);                                    // nothing shown yet: unknown
-    for (uint64_t id = 1; id <= 30; id++) assert(play(s, id, NULL) == 0);
-    suisui_session_timing(s, &shown, &period);
-    uint64_t now = mach_ns(), p24 = 1000000000ull / 24;
+    uint64_t prev = 0, p24 = 1000000000ull / 24;
+    for (uint64_t id = 1; id <= 30; id++) {
+        assert(play(s, id, NULL) == 0);
+        suisui_session_timing(s, &shown, &period);
+        if (prev) {
+            assert(shown > prev);
+            uint64_t step = shown - prev;
+            assert(step > p24 * 8 / 10 && step < p24 * 12 / 10);
+        }
+        if (shown) prev = shown;
+    }
+    uint64_t now = mach_ns();
     assert(period > p24 * 99 / 100 && period < p24 * 101 / 100);
-    // The frame just queued shows within the next few refreshes, never in the past by more than one.
-    assert(shown + period >= now && shown <= now + 4 * period);
+    // The frame just queued shows after the one in flight (never in the past, and within a few refreshes).
+    assert(shown >= now + period / 2 && shown <= now + 4 * period);
     suisui_session_close(s);
 }
 

@@ -12,7 +12,7 @@ import sys
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PY = {'jinja2': '3.1.6', 'markupsafe': '3.0.3'}
+PY = {'jinja2': '3.1.6', 'markupsafe': '3.0.3', 'glad2': '2.0.8'}
 
 
 def sha256_of(url):
@@ -45,6 +45,12 @@ def main(version, url):
         ('libplacebo', deps['libplacebo']['source_url'], deps['libplacebo']['archive_sha256']),
         ('mpv', mpv_url, sha256_of(mpv_url)),
     ] + [(n, *sdist(n, v)) for n, v in PY.items()]
+    # CB1's integration overlays for libplacebo (LibreELEC × CB1 tree at its pinned revision), each pinned by SHA-256.
+    ov = deps['libplacebo'].get('integration_overlays') or {}
+    base = (ov.get('repository', '').replace('https://github.com/', 'https://raw.githubusercontent.com/') + '/' +
+            ov.get('revision', '') + '/' + ov.get('directory', ''))
+    overlays = [(f'overlay-{n}', f'{base}/{n}', h) for n, h in (ov.get('patches') or {}).items()]
+    resources += overlays
     blocks = '\n'.join(f'''  resource "{n}" do
     url "{u}"
     sha256 "{s}"
@@ -52,7 +58,8 @@ def main(version, url):
 ''' for n, u, s in resources)
     formula = read('tools/formula.rb.in').replace('@URL@', url).replace('@SHA256@', sha256_of(url)) \
         .replace('@VERSION@', version.removeprefix('v')).replace('@RESOURCES@\n', blocks) \
-        .replace('@FFMPEG_ARCHIVE@', deps['ffmpeg']['archive']).replace('@LIBPLACEBO_ARCHIVE@', deps['libplacebo']['archive'])
+        .replace('@FFMPEG_ARCHIVE@', deps['ffmpeg']['archive']).replace('@LIBPLACEBO_ARCHIVE@', deps['libplacebo']['archive']) \
+        .replace('@OVERLAYS@\n', ''.join(f'    cp resource("{n}").cached_download, cb1/"downloads/{n}"\n' for n, _, _ in overlays))
     os.makedirs(os.path.join(ROOT, 'Formula'), exist_ok=True)
     with open(os.path.join(ROOT, 'Formula', 'mpv-suisui.rb'), 'w') as f:
         f.write(formula)

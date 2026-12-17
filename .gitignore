@@ -15,8 +15,8 @@ engines/cb1/obj/
 engines/cb1/lib/
 engines/cb1/bin/
 engines/cb1/gen/
-engines/cb1/ffmpeg-include/
-engines/cb1/pkgconfig-ffmpeg/
+engines/cb1/players-include/
+engines/cb1/pkgconfig-players/
 engines/cb1/work/
 # Compiled probes (sources are kept)
 research/probes/*

@@ -1,5 +1,5 @@
-# Suisui's build and test tools: `brew bundle`. FFmpeg and libplacebo with CB1's patches are built by
-# engines/cb1/build-deps.sh, not taken from here.
+# Suisui's build and test tools: `brew bundle`. CB1's FFmpeg and libplacebo are built by engines/cb1/build-deps.sh,
+# not taken from here; mpv uses them too.
 
 # Building
 brew "meson"
@@ -19,7 +19,6 @@ brew "libx11"           # libplacebo's build picks it up for Vulkan's headers
 # The patched mpv (players/mpv)
 brew "jpeg-turbo"
 brew "libass"
-brew "libplacebo"
 brew "luajit"
 # Tests: the generated Dolby Vision clips
 brew "ffmpeg"           # with libx265

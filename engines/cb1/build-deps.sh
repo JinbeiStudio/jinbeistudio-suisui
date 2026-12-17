@@ -1,6 +1,8 @@
 #!/bin/zsh
-# Fetches CB1 at the commit in CB1.pin, then builds its patched FFmpeg and libplacebo for macOS from the exact sources
-# pinned in CB1/config/dependencies.json. A changed pin or patch set rebuilds from fresh sources. Output: ./prefix.
+# Fetches CB1 at the commit in CB1.pin, then builds its FFmpeg and libplacebo for macOS as CB1's docs/BUILD.md says: the
+# exact sources pinned in CB1/config/dependencies.json (CB1's own forks, its patches included), then the LibreELEC
+# overlays it lists for libplacebo, each checked against its SHA-256. Older pins (official archives) get CB1's patches.
+# A changed pin or patch set rebuilds from fresh sources. Output: ./prefix.
 set -euo pipefail
 cd ${0:A:h}
 here=$PWD; dl=$here/downloads; src=$here/src; prefix=$here/prefix
@@ -43,15 +45,33 @@ fetch() { # name -> extracted, patched source tree in $src/<name>
   [[ $(shasum -a 256 $dl/$file | cut -d' ' -f1) == $sum ]] || { echo "checksum mismatch: $file" >&2; exit 1; }
   rm -rf $src/$name; mkdir -p $src/$name
   tar -xf $dl/$file -C $src/$name --strip-components 1
-  # CB1's patches first, then ours (patches/<name>/jinbei-*.patch), which build on them.
-  for p in CB1/patches/$name/*.patch(N) patches/$name/*.patch(N); do
+  local applied=()
+  if [[ -z $(pin $1 fork_revision 2>/dev/null) ]]; then
+    applied=(CB1/patches/$name/*.patch(N))          # an official archive: CB1's patches on top
+  fi
+  # The integration overlays CB1 lists, in its order, from the LibreELEC × CB1 tree at the pinned revision.
+  local overlays=($(py -c "
+import json,sys;o=json.load(open('CB1/config/dependencies.json'))[sys.argv[1]].get('integration_overlays')
+if o:
+  base=o['repository'].replace('https://github.com/','https://raw.githubusercontent.com/')+'/'+o['revision']+'/'+o['directory']
+  for n,h in o['patches'].items(): print(base+'/'+n+'|'+h)" $name))
+  for o in $overlays; do
+    local url=${o%|*} sum=${o#*|} f=$dl/overlay-${url:t}
+    [[ -f $f && $(shasum -a 256 $f | cut -d' ' -f1) == $sum ]] || curl -fsSL -o $f "$url"
+    [[ $(shasum -a 256 $f | cut -d' ' -f1) == $sum ]] || { echo "checksum mismatch: ${url:t}" >&2; exit 1; }
+    applied+=($f)
+  done
+  # Ours last (patches/<name>/jinbei-*.patch), which build on CB1's.
+  for p in $applied patches/$name/*.patch(N); do
     patch -s -p1 -d $src/$name < $p || { echo "patch failed: ${p:t}" >&2; exit 1; }
   done
-  echo "$name: $(ls CB1/patches/$name/*.patch(N) | wc -l | tr -d ' ') CB1 patches applied"
+  echo "$name: $(pin $1 version), ${#applied} CB1 patches or overlays applied"
 }
 
 fetch ffmpeg
 fetch libplacebo
+# A fresh prefix: libraries of an older pin (another major version) must not be left for the engine to link.
+rm -rf $prefix && mkdir -p $prefix
 
 cd $src/ffmpeg
 quiet ./configure --prefix=$prefix --enable-shared --disable-static --disable-programs --disable-doc \
@@ -61,17 +81,20 @@ quiet make install
 echo "ffmpeg built"
 
 cd $src/libplacebo
-# GitHub's archive leaves libplacebo's bundled Python modules out; its generators need jinja2.
+# GitHub's archive leaves libplacebo's bundled Python modules out; its generators need jinja2, and its OpenGL loader
+# (for players drawing through OpenGL, as apps' libmpv render contexts do) glad.
 [[ -d $here/pydeps/jinja2 ]] || py -m pip install -q --target $here/pydeps 'jinja2==3.1.6' 'markupsafe==3.0.3'
-mkdir -p 3rdparty/jinja/src 3rdparty/markupsafe/src
+[[ -d $here/pydeps/glad ]] || py -m pip install -q --no-deps --target $here/pydeps 'glad2==2.0.8'
+mkdir -p 3rdparty/jinja/src 3rdparty/markupsafe/src 3rdparty/glad
 cp -R $here/pydeps/jinja2 3rdparty/jinja/src/ && cp -R $here/pydeps/markupsafe 3rdparty/markupsafe/src/
+cp -R $here/pydeps/glad 3rdparty/glad/
 # Homebrew's libraries stay visible (a Homebrew build doesn't search them by default), and the ones the engine needs are
 # required, so a missing one stops the build instead of being silently left out.
 hb=${HOMEBREW_PREFIX:-$(brew --prefix)}
 PKG_CONFIG_PATH=$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$hb/lib/pkgconfig \
   quiet meson setup build --prefix=$prefix --buildtype=release -D{shaderc,lcms,libdovi}=enabled \
   -Dcpp_args=-I${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/fast_float/include \
-  -Dvulkan=enabled -Dopengl=disabled -Dd3d11=disabled -Ddemos=false -Dtests=false -Dxxhash=disabled \
+  -Dvulkan=enabled -Dopengl=enabled -Dd3d11=disabled -Ddemos=false -Dtests=false -Dxxhash=disabled \
   -Dvulkan-registry=${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/vulkan-headers/share/vulkan/registry/vk.xml
 quiet meson compile -C build
 quiet meson install -C build

@@ -19,7 +19,6 @@ class MpvSuisui < Formula
   depends_on "dovi_tool"
   depends_on "jpeg-turbo"
   depends_on "libass"
-  depends_on "libplacebo"
   depends_on "libx11"
   depends_on "little-cms2"
   depends_on "luajit"
@@ -37,8 +36,10 @@ class MpvSuisui < Formula
     (cb1/"downloads").mkpath
     cp resource("ffmpeg").cached_download, cb1/"downloads/@FFMPEG_ARCHIVE@"
     cp resource("libplacebo").cached_download, cb1/"downloads/@LIBPLACEBO_ARCHIVE@"
-    resource("jinja2").stage { (cb1/"pydeps").install "src/jinja2" }
+    # The LibreELEC overlays CB1 lists for libplacebo, where build-deps.sh looks for them (checked by SHA-256).
+@OVERLAYS@    resource("jinja2").stage { (cb1/"pydeps").install "src/jinja2" }
     resource("markupsafe").stage { (cb1/"pydeps").install "src/markupsafe" }
+    resource("glad2").stage { (cb1/"pydeps").install "glad" }
     resource("mpv").stage(buildpath/"mpv-source")
 
     ENV["HOMEBREW_PREFIX"] = HOMEBREW_PREFIX
@@ -67,8 +68,8 @@ class MpvSuisui < Formula
 
   test do
     assert_match "dvtunnel", shell_output("#{bin}/mpv --vo=help")
-    # The engine's libplacebo needs its shader compiler and Dolby Vision parser.
-    links = shell_output("otool -L #{libexec}/libplacebo.372.dylib")
+    # CB1's libplacebo (mpv's and the engine's) needs its shader compiler and Dolby Vision parser.
+    links = shell_output("otool -L #{Dir["#{libexec}/libplacebo.*.dylib"].first}")
     %w[libshaderc_shared liblcms2 libdovi].each { |lib| assert_match lib, links }
     assert_match(/dolbytv (yes|no)/, shell_output("#{bin}/suisui-mode info"))
   end

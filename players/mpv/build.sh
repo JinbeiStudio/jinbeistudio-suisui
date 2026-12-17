@@ -32,8 +32,9 @@ base="${MPV_SOURCE:-$repo $ref}"
 if [[ $(cat mpv/.suisui-base 2>/dev/null) != $base ]]; then rm -rf mpv/build mpv/build-lib; fi
 print -r -- $base > mpv/.suisui-base
 
-# CB1's FFmpeg (its Dolby Vision metadata layout is the one the engine reads), Homebrew for the rest.
-export PKG_CONFIG_PATH=$suisui/engines/cb1/pkgconfig-ffmpeg:${HOMEBREW_PREFIX:-$(brew --prefix)}/lib/pkgconfig
+# CB1's FFmpeg (its Dolby Vision metadata layout is the one the engine reads) and libplacebo (one in the process, shared
+# with the engine), Homebrew for the rest.
+export PKG_CONFIG_PATH=$suisui/engines/cb1/pkgconfig-players:${HOMEBREW_PREFIX:-$(brew --prefix)}/lib/pkgconfig
 common=(-Dsuisui-dir=$suisui -Dc_args=-I${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/molten-vk/include -Dobjc_args=-I${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/molten-vk/include
         -Dlua=luajit -Dvulkan=enabled -Dmoltenvk=enabled -Dcocoa=enabled -Dcoreaudio=enabled -Dvideotoolbox-pl=enabled)
 cd mpv

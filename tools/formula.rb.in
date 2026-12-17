@@ -37,7 +37,8 @@ class MpvSuisui < Formula
     cp resource("ffmpeg").cached_download, cb1/"downloads/@FFMPEG_ARCHIVE@"
     cp resource("libplacebo").cached_download, cb1/"downloads/@LIBPLACEBO_ARCHIVE@"
     # The LibreELEC overlays CB1 lists for libplacebo, where build-deps.sh looks for them (checked by SHA-256).
-@OVERLAYS@    resource("jinja2").stage { (cb1/"pydeps").install "src/jinja2" }
+@OVERLAYS@
+    resource("jinja2").stage { (cb1/"pydeps").install "src/jinja2" }
     resource("markupsafe").stage { (cb1/"pydeps").install "src/markupsafe" }
     resource("glad2").stage { (cb1/"pydeps").install "glad" }
     resource("mpv").stage(buildpath/"mpv-source")

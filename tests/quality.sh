@@ -27,6 +27,21 @@ step "script syntax"
 for f in $(git ls-files '*.sh'); do zsh -n $f || bad $f; done
 for f in $(git ls-files '*.lua'); do luajit -bl $f >/dev/null || bad $f; done
 
+step "Homebrew formula"
+# The template filled in as tools/formula.py does, with stand-ins (no download): no marker left, valid Ruby.
+python3 - $tmp/formula.rb <<'PY' || bad "formula: a marker isn't replaced as tools/formula.py does"
+import re, sys
+s = open('tools/formula.rb.in').read()
+s = s.replace('@RESOURCES@\n', '  resource "x" do\n    url "https://example.invalid/x"\n    sha256 "0"\n  end\n')
+s = s.replace('@OVERLAYS@\n', '    cp resource("x").cached_download, cb1/"downloads/x"\n')
+for m in ('URL', 'SHA256', 'VERSION', 'FFMPEG_ARCHIVE', 'LIBPLACEBO_ARCHIVE'):
+    s = s.replace(f'@{m}@', 'x')
+open(sys.argv[1], 'w').write(s)
+left = re.findall(r'@[A-Z0-9_]+@', s)
+if left: print('        left:', ' '.join(left)); sys.exit(1)
+PY
+ruby -c $tmp/formula.rb >/dev/null || bad "formula template doesn't make valid Ruby"
+
 step "licence tags"
 for f in $(git ls-files 'core/*' 'include/*' 'overlays/*' 'engines/cb1/*.c' 'engines/cb1/test/*' 'tests/*.c' 'tests/*.m' \
            'tests/**/*.c' 'tests/**/*.m' 'players/mpv/*.lua' | grep -E '\.(c|h|m|lua)$'); do

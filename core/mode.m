@@ -104,7 +104,15 @@ int main(int argc, char **argv) { @autoreleasepool {
   if (!strcmp(argv[1], "back")) {
     NSDictionary *saved = [NSDictionary dictionaryWithContentsOfFile:state];
     if (!saved) { puts("nothing saved"); return 0; }
-    for (id m in [ext valueForKey:@"availableModes"])
+    NSArray *modes = [ext valueForKey:@"availableModes"];
+    // Mac mini (M4): Dolby Vision straight to HDR10 left a green picture, so it goes through SDR first.
+    if (!has_builtin_screen() && suisui_range_of(colorMode(current).UTF8String) >= SUISUI_RANGE_DV &&
+        suisui_range_of([saved[@"colorMode"] UTF8String]) == SUISUI_RANGE_HDR)
+      for (id m in modes)
+        if ([[m valueForKey:@"width"] isEqual:saved[@"width"]] && [[m valueForKey:@"height"] isEqual:saved[@"height"]] &&
+            suisui_range_of(colorMode(m).UTF8String) == SUISUI_RANGE_SDR &&
+            fabs(rate(m) - [saved[@"refreshRate"] doubleValue]) < 0.01) { apply(ext, m); current = m; break; }
+    for (id m in modes)
       if (same(m, saved)) { if (!same(current, saved)) apply(ext, m); break; }
     [[NSFileManager defaultManager] removeItemAtPath:state error:nil];
     printf("back: %s %.2f Hz\n", [saved[@"colorMode"] UTF8String], [saved[@"refreshRate"] doubleValue]);

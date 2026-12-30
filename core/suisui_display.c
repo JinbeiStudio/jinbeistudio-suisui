@@ -133,19 +133,19 @@ static bool has_builtin_screen(void)
     return false;
 }
 
-/* The display controller driving the TV (display_pick.h), named in the log (dcp: main, dcpext: external). */
-static IOMFBRef open_external(struct suisui_display *d)
+enum { MAX_CONTROLLERS = 16 };
+
+/* Adds the controllers of one driver class, each once (a class also matches its subclasses). */
+static int add_controllers(const char *driver, io_service_t *svc, struct suisui_controller *c, int n)
 {
-    enum { MAX = 8 };
-    io_service_t svc[MAX];
-    struct suisui_controller c[MAX];
-    int n = 0;
     io_iterator_t it;
-    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleCLCD2"), &it))
-        return NULL;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(driver), &it))
+        return n;
     io_service_t s;
     while ((s = IOIteratorNext(it))) {
-        if (n == MAX) { IOObjectRelease(s); continue; }
+        bool known = n == MAX_CONTROLLERS;
+        for (int i = 0; i < n && !known; i++) known = IOObjectIsEqualTo(svc[i], s);
+        if (known) { IOObjectRelease(s); continue; }
         CFTypeRef ext = IORegistryEntryCreateCFProperty(s, CFSTR("external"), kCFAllocatorDefault, 0);
         // macOS lists the plugged-in screen's attributes on its controller.
         CFTypeRef attrs = IORegistryEntryCreateCFProperty(s, CFSTR("DisplayAttributes"), kCFAllocatorDefault, 0);
@@ -155,6 +155,17 @@ static IOMFBRef open_external(struct suisui_display *d)
         svc[n++] = s;
     }
     IOObjectRelease(it);
+    return n;
+}
+
+/* The display controller driving the TV (display_pick.h), named in the log (dcp: main, dcpext: external). */
+static IOMFBRef open_external(struct suisui_display *d)
+{
+    io_service_t svc[MAX_CONTROLLERS];
+    struct suisui_controller c[MAX_CONTROLLERS];
+    /* The driver's name differs between Macs: AppleCLCD2 (MacBook Air M1), IOMobileFramebufferShim (Mac mini M4). */
+    int n = add_controllers("AppleCLCD2", svc, c, 0);
+    n = add_controllers("IOMobileFramebufferShim", svc, c, n);
     int pick = suisui_pick_controller(c, n, has_builtin_screen());
     IOMFBRef fb = NULL;
     if (pick >= 0) {
@@ -168,7 +179,7 @@ static IOMFBRef open_external(struct suisui_display *d)
         if (r) say(d, SUISUI_LOG_ERROR, "opening the %s display controller failed (0x%x)", chip, r);
         else say(d, SUISUI_LOG_INFO, "display controller: %s%s", chip, c[pick].external ? "" : " (main, HDMI port)");
     } else {
-        say(d, SUISUI_LOG_ERROR, "no display controller with a TV plugged in");
+        say(d, SUISUI_LOG_ERROR, "no display controller with a TV plugged in (%d found)", n);
     }
     for (int i = 0; i < n; i++)
         IOObjectRelease(svc[i]);

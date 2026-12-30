@@ -29,12 +29,19 @@ fi
 
 # Build folders configured for another mpv (its options differ) start over.
 base="${MPV_SOURCE:-$repo $ref}"
-if [[ $(cat mpv/.suisui-base 2>/dev/null) != $base ]]; then rm -rf mpv/build mpv/build-lib; fi
+if [[ $(cat mpv/.suisui-base 2>/dev/null) != $base ]]; then rm -rf mpv/build{,-lib}{,-system}(N); fi
 print -r -- $base > mpv/.suisui-base
 
-# CB1's FFmpeg (its Dolby Vision metadata layout is the one the engine reads) and libplacebo (one in the process, shared
-# with the engine), Homebrew for the rest.
-export PKG_CONFIG_PATH=$suisui/engines/cb1/pkgconfig-players:${HOMEBREW_PREFIX:-$(brew --prefix)}/lib/pkgconfig
+# CB1's FFmpeg and libplacebo, Homebrew for the rest. MPV_FFMPEG=system takes Homebrew's for all, in folders of their
+# own (build-system): any FFmpeg works, as the engine reads each frame's raw RPU itself. AV1 films need CB1's.
+hbpc=${HOMEBREW_PREFIX:-$(brew --prefix)}/lib/pkgconfig
+if [[ ${MPV_FFMPEG:-cb1} == system ]]; then
+  suffix=-system
+  export PKG_CONFIG_PATH=$hbpc
+else
+  suffix=
+  export PKG_CONFIG_PATH=$suisui/engines/cb1/pkgconfig-players:$hbpc
+fi
 common=(-Dsuisui-dir=$suisui -Dc_args=-I${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/molten-vk/include -Dobjc_args=-I${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/molten-vk/include
         -Dlua=luajit -Dvulkan=enabled -Dmoltenvk=enabled -Dcocoa=enabled -Dcoreaudio=enabled -Dvideotoolbox-pl=enabled)
 cd mpv
@@ -45,13 +52,13 @@ known() { local o; for o in "$@"; do
 done; }
 common=(${(f)"$(known $common)"})
 if [[ ${1:-} == --libmpv ]]; then
-  quiet meson setup --reconfigure build-lib --buildtype=release --default-library=shared -Dlibmpv=true -Dcplayer=false $common \
+  quiet meson setup --reconfigure build-lib$suffix --buildtype=release --default-library=shared -Dlibmpv=true -Dcplayer=false $common \
     ${(f)"$(known -D{iconv,lcms2,gl,plain-gl,gl-cocoa,avfoundation,vo-avfoundation,videotoolbox-gl}=enabled \
       -D{macos-touchbar,macos-media-player}=disabled)"}
-  quiet meson compile -C build-lib
-  echo "built $PWD/build-lib/libmpv.2.dylib"
+  quiet meson compile -C build-lib$suffix
+  echo "built $PWD/build-lib$suffix/libmpv.2.dylib"
 else
-  quiet meson setup --reconfigure build --buildtype=release $common
-  quiet meson compile -C build
-  echo "built $PWD/build/mpv"
+  quiet meson setup --reconfigure build$suffix --buildtype=release $common
+  quiet meson compile -C build$suffix
+  echo "built $PWD/build$suffix/mpv"
 fi

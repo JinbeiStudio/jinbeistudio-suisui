@@ -94,6 +94,11 @@ for g in $groups; do
       check mpv-script e2e/mpv_script.sh $mpv $clips/p81-2160.mkv $clips/plain.mkv
       # Profile 7 needs a real dual-layer stream (none can be generated): SUISUI_P7_CLIP, skipped without one.
       check mpv-p7-fel e2e/mpv_play.sh $mpv ${SUISUI_P7_CLIP:-$HOME/Movies/dv-test/avatar-p7.mkv} 2 el
+      # Players with their own FFmpeg.
+      check any-ffmpeg e2e/any_ffmpeg.sh $root $clips/p81-2160.mkv $clips/p5-2160.mkv $clips/p84-2160.mkv
+      check mpv-any-ffmpeg e2e/mpv_any_ffmpeg.sh $mpv ${mpv:h:h}/build-system/mpv $clips/plain.mkv 0 $clips/p81-2160.mkv
+      check mpv-any-ffmpeg-p7 e2e/mpv_any_ffmpeg.sh $mpv ${mpv:h:h}/build-system/mpv $clips/plain.mkv 30 \
+        ${SUISUI_P7_CLIP:-$HOME/Movies/dv-test/avatar-p7.mkv}
       ;;
     kit)
       if ! engine_runs; then echo "  skip  kit ($(cat $out/engine-probe.log | tail -1))"; skipped=$((skipped + 1)); continue; fi

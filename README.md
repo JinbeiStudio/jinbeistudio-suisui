@@ -44,6 +44,7 @@ hands it to the Mac's display controller without going through macOS's composito
 | --- | --- | --- |
 | Subtitles and on-screen messages | Drawn into the film, in its own colour coding, as CB1 does for Kodi | end-to-end |
 | Pause | A paused picture follows new subtitles, messages and controls | end-to-end, unit tests |
+| Any FFmpeg | A player can keep its own: the engine carries CB1's and reads each frame's raw Dolby Vision data (HEVC; AV1 still needs CB1's) | end-to-end, byte for byte against Homebrew's FFmpeg, profile 7 FEL included (local film) |
 | Seek, dropped frames | The picture on screen is never overwritten | unit tests |
 | TV mode | Switched to Dolby Vision at the film's rate before the first frame, and back at the end, even when the app quits or crashes mid-film (the cover outlives it and restores the mode) | end-to-end (stand-in switcher), cover-restore |
 | Match content (other videos) | HDR10/HLG videos switch the TV to HDR10, SDR videos to SDR, at their frame rate or a multiple (25 fps at 50 Hz), as Kodi and Apple TV do; only modes the TV offers; back after the video | unit tests (mode choice on four kinds of TV), end-to-end (stand-in switcher) |
@@ -183,4 +184,5 @@ No affiliation with or certification by Dolby or Apple.
 [FFmpeg](https://ffmpeg.org), [libplacebo](https://code.videolan.org/videolan/libplacebo),
 [MoltenVK](https://github.com/KhronosGroup/MoltenVK), [dovi_tool](https://github.com/quietvoid/dovi_tool), and the
 [Asahi Linux](https://asahilinux.org) and [CoreELEC](https://coreelec.org) projects, whose open work on Apple's display
-controller and on TV-led Dolby Vision guided this one.
+controller and on TV-led Dolby Vision guided this one. [piroh-a](https://github.com/piroh-a) for the frame timing fix
+and [kenken7429](https://github.com/kenken7429) for finding the Mac mini's display controller.

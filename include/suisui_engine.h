@@ -7,14 +7,14 @@
 #include <stdint.h>
 #include "suisui_common.h"
 
-#define SUISUI_ENGINE_API 6
+#define SUISUI_ENGINE_API 7
 
 struct suisui_frame {
     int w, h;                       /* picture size; w must be 3840, h <= 2160 */
     int p010;                       /* 1: y + interleaved uv (P010, 10 bits in the top); 0: planar yuv420p10 */
     const uint8_t *y, *u, *v, *uv;
     size_t y_stride, c_stride;
-    const void *dovi;               /* FFmpeg AVDOVIMetadata of this frame, as decoded */
+    const void *dovi;               /* FFmpeg AVDOVIMetadata of this frame, as decoded; see also rpu */
     size_t dovi_size;
     double pts;
     /* Base layer signal (zero = PQ, BT.2020, limited range): profiles 8.2 (SDR) and 8.4 (HLG) differ. */
@@ -51,6 +51,10 @@ struct suisui_frame {
     const uint8_t *pointer;
     size_t pointer_stride;
     int pointer_w, pointer_h, pointer_x, pointer_y, pointer_changed;
+    /* This frame's raw RPU, as FFmpeg's AV_FRAME_DATA_DOVI_RPU_BUFFER (HEVC). The engine parses it itself when dovi is
+     * NULL or comes from an FFmpeg with another layout, so the player can use any FFmpeg. NULL = dovi only. */
+    const uint8_t *rpu;
+    size_t rpu_size;
 };
 
 enum { SUISUI_TRANSFER_PQ = 0, SUISUI_TRANSFER_HLG = 1, SUISUI_TRANSFER_SDR = 2 };

@@ -17,8 +17,16 @@ for f in $P/lib/pkgconfig/lib{av,sw,postproc}*.pc(N) $P/lib/pkgconfig/libplacebo
   sed "s|^includedir=.*|includedir=$PWD/players-include|" $f > pkgconfig-players/${f:t}
 done
 # The engine: loaded by the session with dlopen, its CB1 FFmpeg/libplacebo stay private to it.
+# They are linked in, and only the engine's own functions show: nothing clashes with the player's libraries.
+hb=${HOMEBREW_PREFIX:-$(brew --prefix)}
+static=($P/lib/lib{placebo,avcodec,swresample,avutil}.a)
+printf '_suisui_%s\n' create pack destroy > gen/engine.exports
 clang $FLAGS -dynamiclib -install_name @rpath/libsuisui-cb1.dylib -o $OUT/libsuisui-cb1.dylib suisui_cb1_engine.c \
-  $S/dvbridge_core.c $S/cb1_master_ipt.c $CB1_SRC $LIBS
+  suisui_cb1_rpu.c $S/dvbridge_core.c $S/cb1_master_ipt.c $CB1_SRC $static \
+  -Wl,-exported_symbols_list,gen/engine.exports -Wl,-dead_strip \
+  -L$hb/lib -L$hb/opt/little-cms2/lib -L$hb/opt/vulkan-loader/lib -L$hb/opt/shaderc/lib -L$hb/opt/dovi_tool/lib \
+  -lvulkan -lshaderc_shared -llcms2 -ldovi -lc++ -lz -liconv \
+  -framework CoreFoundation -framework CoreVideo -framework CoreMedia -framework VideoToolbox -framework Security
 # CB1's enhancement-layer decoder without VAAPI (for profile 7 in the test tool).
 env -u PYTHONHOME -u PYTHONPATH python3 -I make-fel-sw.py $S/dvbridge_fel.c gen/dvbridge_fel_sw.c
 clang $FLAGS -o bin/engine-tunnel test/engine-tunnel.c gen/dvbridge_fel_sw.c $OUT/libsuisui-cb1.dylib $LIBS -Wl,-rpath,$OUT

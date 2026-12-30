@@ -3,7 +3,7 @@
 // CB1's Master source-transport metadata (dvbridge_prepare_master_source_output), and CB1's exact code rules for the
 // tunnel (cb1_transport_glsl.h: source codes, packet embedding, carrier) run as a second GPU pass, so only the finished
 // 8-bit tunnel frame (33 MB) comes back.
-// Built as libsuisui-cb1.dylib against CB1's pinned FFmpeg and libplacebo; players load it with dlopen.
+// Built as libsuisui-cb1.dylib with CB1's pinned FFmpeg and libplacebo linked in; players load it with dlopen.
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +22,7 @@
 #include "cb1_composite_glsl.h"
 #include "dvbridge_core.h"
 #include "dvbridge_metadata.h"
+#include "suisui_cb1_rpu.h"
 #include "suisui_engine.h"
 #include <stdio.h>
 
@@ -49,6 +50,11 @@ struct suisui_engine {
     bool lut_linear;
     double lut_nits;
     float ov_decode[9], ov_offset[3], ov_linear[9];
+    // Raw RPUs, for players without CB1's FFmpeg: the last one parsed, kept for redraws of its frame.
+    struct suisui_rpu *rpu;
+    const void *rpu_meta, *rpu_of;
+    size_t rpu_meta_size;
+    double rpu_pts;
 };
 
 // The player's planes as an AVFrame buffer: owned by the player, not freed here. With a reference, libplacebo's
@@ -152,6 +158,7 @@ struct suisui_engine *suisui_create(const char **error)
 void suisui_destroy(struct suisui_engine *e)
 {
     if (!e) return;
+    suisui_rpu_destroy(e->rpu);
     pl_gpu gpu = e->vk->gpu;
     for (int i = 0; i < 4; i++) { pl_tex_destroy(gpu, &e->planes[i]); pl_tex_destroy(gpu, &e->el_planes[i]); }
     pl_tex_destroy(gpu, &e->target);
@@ -408,20 +415,38 @@ static bool upload_overlay(struct suisui_engine *e, const struct suisui_frame *f
                                                      .row_pitch = f->overlay_stride));
 }
 
-int suisui_pack(struct suisui_engine *e, const struct suisui_frame *f, uint8_t *out, size_t out_stride,
+// The metadata blob is copied as is: its extension blocks must have this FFmpeg's layout, which carries each block's
+// original bytes (CB1's FFmpeg patch 9900-00/02; CM v4.0 levels can't be rebuilt without them).
+static bool our_layout(const struct suisui_frame *f)
+{
+    const AVDOVIMetadata *meta = f->dovi;
+    if (!meta || f->dovi_size < sizeof(*meta)) return false;
+    return meta->ext_block_size == sizeof(AVDOVIDmData) || (!meta->num_ext_blocks && !f->rpu);
+}
+
+int suisui_pack(struct suisui_engine *e, const struct suisui_frame *frame, uint8_t *out, size_t out_stride,
                 const char **error)
 {
-    if (f->w < 2 || f->h < 2 || f->w > TW || f->h > TH || (f->w & 1) || (f->h & 1) || !f->dovi) {
+    struct suisui_frame own = *frame;
+    const struct suisui_frame *f = &own;
+    if (f->w < 2 || f->h < 2 || f->w > TW || f->h > TH || (f->w & 1) || (f->h & 1) || (!f->dovi && !f->rpu)) {
         if (error) *error = "needs a Dolby Vision frame of even size up to 3840x2160";
         return -1;
     }
-    // The metadata blob is copied as is: its extension blocks must have this FFmpeg's layout, which carries each
-    // block's original bytes (CB1's FFmpeg patch 9900-00/02; CM v4.0 levels can't be rebuilt without them).
-    const AVDOVIMetadata *meta = f->dovi;
-    if (f->dovi_size < sizeof(*meta) || (meta->num_ext_blocks && meta->ext_block_size != sizeof(AVDOVIDmData))) {
-        if (error) *error = "Dolby Vision metadata from an FFmpeg without CB1's patch 9900-00/02 (ext block layout)";
-        return -1;
+    if (!our_layout(f)) {
+        if (f->rpu && (e->rpu_of != f->rpu || e->rpu_pts != f->pts || !e->rpu_meta)) {
+            if (!e->rpu) e->rpu = suisui_rpu_create();
+            e->rpu_meta = e->rpu ? suisui_rpu_parse(e->rpu, f->rpu, f->rpu_size, &e->rpu_meta_size) : NULL;
+            e->rpu_of = f->rpu; e->rpu_pts = f->pts;
+        }
+        if (!f->rpu || !e->rpu_meta) {
+            if (error) *error = f->rpu ? "unreadable Dolby Vision metadata (RPU)"
+                                       : "Dolby Vision metadata from another FFmpeg than CB1's, without its raw RPU";
+            return -1;
+        }
+        own.dovi = e->rpu_meta; own.dovi_size = e->rpu_meta_size;
     }
+    const AVDOVIMetadata *meta = f->dovi;
     pl_gpu gpu = e->vk->gpu;
     // Placement in the 4K tunnel: 3840-wide pictures as they are (letterboxed by rows), smaller ones scaled up, aspect
     // kept, centred, to the nearest even size (CB1 refuses a placement more than a line off the picture's shape).

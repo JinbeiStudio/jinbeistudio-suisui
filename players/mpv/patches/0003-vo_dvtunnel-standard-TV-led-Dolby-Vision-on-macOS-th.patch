@@ -1,4 +1,4 @@
-From 9375eb78a05c6aa080bcba1f671342dd8b9e6c07 Mon Sep 17 00:00:00 2001
+From c985a407d95645d4d7bcc0ac743f18da1fc24bea Mon Sep 17 00:00:00 2001
 From: JinbeiStudio <62211509+JinbeiStudio@users.noreply.github.com>
 Date: Fri, 11 Dec 2026 15:02:17 +0100
 Subject: [PATCH 3/3] vo_dvtunnel: standard (TV-led) Dolby Vision on macOS
@@ -13,12 +13,12 @@ Suisui checkout>.
  meson.build             |  11 ++
  meson.options           |   1 +
  video/out/vo.c          |   4 +
- video/out/vo_dvtunnel.c | 330 ++++++++++++++++++++++++++++++++++++++++
- 4 files changed, 346 insertions(+)
+ video/out/vo_dvtunnel.c | 346 ++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 362 insertions(+)
  create mode 100644 video/out/vo_dvtunnel.c
 
 diff --git a/meson.build b/meson.build
-index b15f310306..2a0988280b 100644
+index b15f310306..11c332c4e0 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -442,6 +442,17 @@ if features['cocoa']
@@ -33,7 +33,7 @@ index b15f310306..2a0988280b 100644
 +    sources += files('video/out/vo_dvtunnel.c')
 +    dependencies += dependency('appleframeworks', modules: ['CoreVideo'])
 +    dependencies += declare_dependency(compile_args: ['-I' + suisui_dir + '/include'],
-+        link_args: ['-L' + suisui_dir + '/build', '-lsuisui', '-Wl,-rpath,' + suisui_dir + '/build'])
++        link_args: ['-L' + suisui_dir + '/build', '-Wl,-weak-lsuisui', '-Wl,-rpath,' + suisui_dir + '/build'])
 +endif
 +
  if posix
@@ -72,10 +72,10 @@ index c90a55cc4c..6d22b8bf9f 100644
      // should not be auto-selected
 diff --git a/video/out/vo_dvtunnel.c b/video/out/vo_dvtunnel.c
 new file mode 100644
-index 0000000000..308341c2f3
+index 0000000000..2e89dbee8f
 --- /dev/null
 +++ b/video/out/vo_dvtunnel.c
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,346 @@
 +/*
 + * Standard (TV-led) Dolby Vision on macOS through Suisui (https://github.com/JinbeiStudio/jinbeistudio-suisui): each decoded frame
 + * and its Dolby Vision metadata go to a Suisui session, which packs them into the HDMI tunnel and shows them on the
@@ -99,6 +99,9 @@ index 0000000000..308341c2f3
 +#include "vo.h"
 +#include "suisui_display.h"
 +#include "suisui_session.h"
++
++// Weak, so mpv starts without the library (see preinit).
++extern __typeof__(suisui_session_open) suisui_session_open __attribute__((weak_import));
 +
 +enum { MAX_SUB_RECTS = 16 };
 +
@@ -140,6 +143,11 @@ index 0000000000..308341c2f3
 +        .log = session_log, .log_ctx = vo, .redraw_needed = redraw_needed,
 +        .gui_nits = p->gui_nits, .subtitle_hold = p->subtitle_hold, .pointer = p->pointer,
 +    };
++    // Linked weakly: without the library (or on a Mac it can't load on), only this output is missing.
++    if (!suisui_session_open) {
++        MP_ERR(vo, "libsuisui isn't installed with this player\n");
++        return -1;
++    }
 +    const char *error = NULL;
 +    p->s = suisui_session_open(&o, &error);
 +    if (!p->s) {
@@ -187,10 +195,18 @@ index 0000000000..308341c2f3
 +static bool to_suisui(struct vo *vo, struct mp_image *mpi, struct held *h, struct suisui_frame *f)
 +{
 +    struct priv *p = vo->priv;
-+    if (!mpi->av_dovi)
++    if (!mpi->av_dovi && !mpi->dovi_rpu)
 +        return false;
-+    *f = (struct suisui_frame){.w = mpi->w, .h = mpi->h, .dovi = mpi->av_dovi->data,
-+                               .dovi_size = mpi->av_dovi->size, .pts = mpi->pts};
++    *f = (struct suisui_frame){.w = mpi->w, .h = mpi->h, .pts = mpi->pts};
++    if (mpi->av_dovi) {
++        f->dovi = mpi->av_dovi->data;
++        f->dovi_size = mpi->av_dovi->size;
++    }
++    // Read by the engine when this FFmpeg isn't CB1's.
++    if (mpi->dovi_rpu) {
++        f->rpu = mpi->dovi_rpu->data;
++        f->rpu_size = mpi->dovi_rpu->size;
++    }
 +    if (mpi->imgfmt == IMGFMT_VIDEOTOOLBOX) {
 +        h->pb = (CVPixelBufferRef)mpi->planes[3];
 +        CVPixelBufferLockBaseAddress(h->pb, kCVPixelBufferLock_ReadOnly);

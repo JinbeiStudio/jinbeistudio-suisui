@@ -30,7 +30,7 @@ cat > $out/SOURCES.md <<SOURCES
 - Suisui: $(git -C $root remote get-url origin 2>/dev/null || echo "this repository"), $(git -C $root rev-parse HEAD)
 - mpv: $(sed -n 1p $base.pin) at $(sed -n 2p $base.pin), with players/mpv/patches/
 - CB1: https://github.com/CroqueMr/CB1 at $(git -C $cb1 rev-parse HEAD)
-- FFmpeg and libplacebo: the versions and CB1 patches in CB1's config/dependencies.json, plus engines/cb1/patches/
+- FFmpeg and libplacebo: the versions and CB1 patches in CB1's config/dependencies.json
 - Other libraries: Homebrew's packages listed in Brewfile, as built on $(date -u +%Y-%m-%d)
 SOURCES
 cat > $out/README.md <<README

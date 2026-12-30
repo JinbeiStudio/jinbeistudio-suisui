@@ -21,5 +21,6 @@ brew "jpeg-turbo"
 brew "libass"
 brew "luajit"
 # Tests: the generated Dolby Vision clips
-brew "ffmpeg"           # with libx265
+brew "ffmpeg"           # with libx265; also mpv built with another FFmpeg than CB1's (MPV_FFMPEG=system)
+brew "libplacebo"       # for that mpv
 brew "mkvtoolnix"

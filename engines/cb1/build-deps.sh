@@ -33,7 +33,7 @@ pin() { py -c "import json,sys;d=json.load(open('CB1/config/dependencies.json'))
 # The build stamp: CB1's commit, its lock file, every patch applied (CB1's and ours) and where the build sits (its
 # libraries record their own absolute paths), so nothing changed isn't rebuilt and anything changed is.
 cb1_rev() { [[ -d CB1/.git ]] && git -C CB1 rev-parse HEAD || echo $pinned; }
-stamp=$(cb1_rev)-$( (cat CB1/config/dependencies.json CB1/patches/*/*.patch(N) patches/*/*.patch(N); echo $prefix) |
+stamp=both-$(cb1_rev)-$( (cat CB1/config/dependencies.json CB1/patches/*/*.patch(N) patches/*/*.patch(N); echo $prefix) |
         shasum -a 256 | cut -c1-12)
 if [[ ${1:-} != --force && -f $prefix/.cb1-stamp && $(cat $prefix/.cb1-stamp) == $stamp ]]; then
   echo "dependencies already built for CB1 $(cb1_rev | cut -c1-7)"; exit 0
@@ -73,11 +73,15 @@ fetch libplacebo
 # A fresh prefix: libraries of an older pin (another major version) must not be left for the engine to link.
 rm -rf $prefix && mkdir -p $prefix
 
+# Both kinds of libraries: static for the engine (nothing of CB1's FFmpeg or libplacebo shows outside it), shared for
+# players that use them too.
 cd $src/ffmpeg
-quiet ./configure --prefix=$prefix --enable-shared --disable-static --disable-programs --disable-doc \
+quiet ./configure --prefix=$prefix --enable-shared --enable-static --disable-programs --disable-doc \
   --enable-videotoolbox --enable-gpl --enable-libdav1d
 quiet make -j$(sysctl -n hw.ncpu)
 quiet make install
+# The RPU parser FFmpeg keeps to itself: the engine calls it (suisui_cb1_rpu.c).
+cp libavcodec/dovi_rpu.h $prefix/include/libavcodec/
 echo "ffmpeg built"
 
 cd $src/libplacebo
@@ -92,7 +96,7 @@ cp -R $here/pydeps/glad 3rdparty/glad/
 # required, so a missing one stops the build instead of being silently left out.
 hb=${HOMEBREW_PREFIX:-$(brew --prefix)}
 PKG_CONFIG_PATH=$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$hb/lib/pkgconfig \
-  quiet meson setup build --prefix=$prefix --buildtype=release -D{shaderc,lcms,libdovi}=enabled \
+  quiet meson setup build --prefix=$prefix --buildtype=release -Ddefault_library=both -D{shaderc,lcms,libdovi}=enabled \
   -Dcpp_args=-I${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/fast_float/include \
   -Dvulkan=enabled -Dopengl=enabled -Dd3d11=disabled -Ddemos=false -Dtests=false -Dxxhash=disabled \
   -Dvulkan-registry=${HOMEBREW_PREFIX:-$(brew --prefix)}/opt/vulkan-headers/share/vulkan/registry/vk.xml

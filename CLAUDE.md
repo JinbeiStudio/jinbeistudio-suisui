@@ -46,6 +46,7 @@ Guidance for Claude Code (and people) working on Suisui. What it is and how it w
 - Tests follow one pattern: a small program per test, inputs built in memory, valid and invalid cases, `assert`, exit 0
   (passed) or 77 (skipped: what it needs isn't there). A new feature comes with its test.
 - Comments: English, short (one line, two at most), say why, not what.
+- A release's notes are its section of `CHANGELOG.md`: write it before tagging, in plain words, crediting contributors.
 - The README's support tables (profiles, pictures, features, engines/players/overlays) list only what a test verifies,
   with that test named. A new engine, player, overlay or feature updates them in the same change.
 

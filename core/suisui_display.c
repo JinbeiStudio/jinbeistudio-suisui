@@ -3,7 +3,6 @@
 #include "suisui_display.h"
 #include "display_pick.h"
 
-#include <dispatch/dispatch.h>
 #include <fcntl.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
@@ -54,7 +53,7 @@ struct suisui_display {
     bool presenting, stop, failed;
     pthread_mutex_t lock;
     pthread_cond_t cond;
-    dispatch_queue_t waiter;    /* serial: waits for each swap to be shown, for the statistics */
+    bool in_flight;             /* presenter is submitting or waiting for a swap to show */
     int q_slot[QMAX];
     uint64_t q_seq[QMAX], flip_seq;
     int q_head, q_count, q_depth;
@@ -87,9 +86,14 @@ static void hide_cursor(struct suisui_display *d, bool hide)
 
 #define say(d, level, ...) suisui_log((d)->o.log, (d)->o.log_ctx, level, __VA_ARGS__)
 
-static uint64_t now_ns(struct suisui_display *d)
+static uint64_t mach_to_ns(const struct suisui_display *d, uint64_t ticks)
 {
-    return mach_absolute_time() * d->tb.numer / d->tb.denom;
+    return ticks * d->tb.numer / d->tb.denom;
+}
+
+static uint64_t now_ns(const struct suisui_display *d)
+{
+    return mach_to_ns(d, mach_absolute_time());
 }
 
 
@@ -226,22 +230,17 @@ static void count_shown(struct suisui_display *d, uint64_t seq, uint64_t last_se
     d->st.swaps++;
 }
 
-/* Records when each swap was actually shown, on a separate queue so it never slows the presenter. */
-static void measure_shown(struct suisui_display *d, int token)
+/* Records a shown swap in the figures and refresh timing (lock held), before waking the player for the next frame. */
+static void record_shown(struct suisui_display *d, uint64_t seq, uint64_t last_seq, uint64_t at)
 {
-    dispatch_async(d->waiter, ^{
-        if (IOMobileFramebufferSwapWait(d->fb, token, 1))
-            return;
-        uint64_t at = now_ns(d);
-        pthread_mutex_lock(&d->lock);
-        if (d->shown_ns) {
-            uint64_t g = at - d->shown_ns;
-            note_gap(d, g);
-            if (g / 1e6 > d->st.max_gap_ms) d->st.max_gap_ms = g / 1e6;
-        }
-        d->shown_ns = at;
-        pthread_mutex_unlock(&d->lock);
-    });
+    count_shown(d, seq, last_seq);
+    if (d->shown_ns && at > d->shown_ns) {
+        uint64_t g = at - d->shown_ns;
+        note_gap(d, g);
+        if (g / 1e6 > d->st.max_gap_ms) d->st.max_gap_ms = g / 1e6;
+    }
+    d->shown_ns = at;
+    d->in_flight = false;
 }
 
 /* Presenter: one swap per refresh of the real link, each submitted shortly after the previous one is on screen
@@ -284,6 +283,7 @@ static void *present_loop(void *arg)
             d->q_count--;
             pthread_cond_broadcast(&d->cond);
         }
+        d->in_flight = true;
         int slot = d->pending;
         uint64_t seq = d->pending_seq;
         pthread_mutex_unlock(&d->lock);
@@ -301,9 +301,7 @@ static void *present_loop(void *arg)
             if (next > n) usleep((useconds_t)((next - n) / 1000));
             uint64_t at = last_shown ? next : now_ns(d);
             pthread_mutex_lock(&d->lock);
-            count_shown(d, seq, last_seq);
-            if (d->shown_ns) note_gap(d, at - d->shown_ns);
-            d->shown_ns = at;
+            record_shown(d, seq, last_seq, at);
             pthread_mutex_unlock(&d->lock);
             last_seq = seq;
             last_shown = at + submit_delay;
@@ -338,44 +336,53 @@ static void *present_loop(void *arg)
                 "3840x2160 mode?)", b, l, e);
             pthread_mutex_lock(&d->lock);
             d->failed = true;
+            d->in_flight = false;
             d->pending = -1;
             d->q_count = 0;
             pthread_cond_broadcast(&d->cond);
             pthread_mutex_unlock(&d->lock);
             continue;
         }
-        measure_shown(d, token);
         uint64_t w0 = now_ns(d);
         IOReturn shown = IOMobileFramebufferSwapWait(d->fb, token, 1);   /* timeout in seconds; 0 when shown */
         if (shown) {
             /* After a standby, an unplug or a mode change, swaps never complete: the previous surface may still be on
              * the glass, so nothing moves on, and a few in a row end the session instead of one swap a second. */
             say(d, SUISUI_LOG_WARN, "swap not shown (0x%x)", shown);
-            if (++lost >= 3) {
+            bool dead = ++lost >= 3;
+            if (dead)
                 say(d, SUISUI_LOG_ERROR, "the display stopped showing frames (TV off, unplugged or mode changed)");
-                pthread_mutex_lock(&d->lock);
+            pthread_mutex_lock(&d->lock);
+            d->in_flight = false;
+            if (dead) {
                 d->failed = true;
                 d->pending = -1;
                 d->q_count = 0;
                 pthread_cond_broadcast(&d->cond);
-                pthread_mutex_unlock(&d->lock);
             }
+            pthread_mutex_unlock(&d->lock);
             continue;
         }
         lost = 0;
         shown_mach = mach_absolute_time();
-        uint64_t waited = now_ns(d) - w0;
+        uint64_t at = mach_to_ns(d, shown_mach);
+        uint64_t waited = at - w0;
+        bool held = false;
+        int swaps = 0;
         pthread_mutex_lock(&d->lock);
-        count_shown(d, seq, last_seq);
+        record_shown(d, seq, last_seq, at);
         /* A swap submitted shortly after a refresh and shown more than ~1.3 periods later was held a refresh. */
         if (waited > period(d) * 13 / 10) {
             d->st.held++;
-            say(d, SUISUI_LOG_VERBOSE, "HELD swap %d (frame seq %llu) waited %.1f ms", d->st.swaps,
-                (unsigned long long)seq, waited / 1e6);
+            held = true;
+            swaps = d->st.swaps;
         }
         pthread_mutex_unlock(&d->lock);
+        if (held)
+            say(d, SUISUI_LOG_VERBOSE, "HELD swap %d (frame seq %llu) waited %.1f ms", swaps,
+                (unsigned long long)seq, waited / 1e6);
         last_seq = seq;
-        last_shown = now_ns(d);
+        last_shown = at;
     }
     return NULL;
 }
@@ -390,8 +397,6 @@ struct suisui_display *suisui_display_open(const struct suisui_display_opts *opt
     d->q_depth = d->o.queue_depth >= 1 && d->o.queue_depth <= QMAX ? d->o.queue_depth : 1;
     pthread_mutex_init(&d->lock, NULL);
     pthread_cond_init(&d->cond, NULL);
-    d->waiter = dispatch_queue_create("suisui.shown", dispatch_queue_attr_make_with_qos_class(
-        DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
     d->dst = CGRectMake(0, 0, TW, TH);
     if (d->o.headless) {
         say(d, SUISUI_LOG_WARN, "headless test: nothing is shown");
@@ -488,8 +493,9 @@ void suisui_display_timing(struct suisui_display *d, uint64_t *next_shown_ns, ui
 {
     pthread_mutex_lock(&d->lock);
     uint64_t p = d->period_ns, last = d->shown_ns;
-    // Each queued frame takes the next refresh after the one shown last (with none queued, the one on screen).
-    *next_shown_ns = last && p ? last + p * (uint64_t)(d->q_count ? d->q_count : 0) : 0;
+    /* The swap in flight takes the next refresh after the last shown one, and each queued frame takes one after. */
+    uint64_t ahead = (uint64_t)((d->in_flight ? 1 : 0) + d->q_count);
+    *next_shown_ns = last && p ? last + p * ahead : 0;
     *period_ns = p;
     pthread_mutex_unlock(&d->lock);
 }
@@ -512,8 +518,6 @@ void suisui_display_close(struct suisui_display *d)
         pthread_mutex_unlock(&d->lock);
         pthread_join(d->presenter, NULL);
     }
-    if (d->waiter)
-        dispatch_sync(d->waiter, ^{});
     if (d->cover > 0)
         kill(d->cover, SIGTERM);
     hide_cursor(d, false);

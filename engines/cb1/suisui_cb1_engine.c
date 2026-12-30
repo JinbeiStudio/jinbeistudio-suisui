@@ -47,6 +47,7 @@ struct suisui_engine {
     // Interface overlay: BGRA texture, sRGB decode and PQ encode tables, and CB1's inverse of the film's colour
     // decode (column-major for GLSL), so overlay pixels survive the TV's Dolby processing.
     pl_tex gui, degamma, pq, pointer, blank;
+    pl_tex blur[2];                 // the film, small and blurred, for the overlay's glass
     bool lut_linear;
     double lut_nits;
     float ov_decode[9], ov_offset[3], ov_linear[9];
@@ -167,6 +168,8 @@ void suisui_destroy(struct suisui_engine *e)
     pl_tex_destroy(gpu, &e->gui);
     pl_tex_destroy(gpu, &e->pointer);
     pl_tex_destroy(gpu, &e->blank);
+    pl_tex_destroy(gpu, &e->blur[0]);
+    pl_tex_destroy(gpu, &e->blur[1]);
     pl_tex_destroy(gpu, &e->degamma);
     pl_tex_destroy(gpu, &e->pq);
     pl_dispatch_destroy(&e->dp);
@@ -206,9 +209,91 @@ static bool upload_pointer(struct suisui_engine *e, const struct suisui_frame *f
                                                      .row_pitch = f->pointer_stride));
 }
 
+// The film as the TV shows it (bars included), an eighth of its size and blurred: what glass shows through. In the
+// film's own codes, as CSS blurs a page in its own. One strength for all panes, the strongest asked for.
+enum { SMALL = 8, BW = TW / SMALL, BH = TH / SMALL };
+static bool make_blur(struct suisui_engine *e)
+{
+    pl_gpu gpu = e->vk->gpu;
+    pl_fmt fmt = pl_find_fmt(gpu, PL_FMT_FLOAT, 4, 16, 16,
+                             PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_RENDERABLE | PL_FMT_CAP_LINEAR);
+    for (int i = 0; i < 2 && fmt; i++)
+        if (!e->blur[i])
+            e->blur[i] = pl_tex_create(gpu, pl_tex_params(.w = BW, .h = BH, .format = fmt, .renderable = true,
+                                                          .sampleable = true));
+    return e->blur[0] && e->blur[1];
+}
+
+static bool blur_film(struct suisui_engine *e, pl_tex codes, int dx, int dy, int w, int h, unsigned black_y,
+                      const unsigned margins[4], const struct suisui_glass *glass, int panes)
+{
+    int place[4] = {dx, dy, w, h}, black = (int)black_y;
+    int area[4] = {(int)margins[0], TW - (int)margins[1], (int)margins[2], TH - (int)margins[3]};
+    double blur = 0, box[4] = {TW, TH, 0, 0};
+    for (int i = 0; i < panes; i++) {
+        const struct suisui_glass *g = &glass[i];
+        blur = fmax(blur, g->blur);
+        box[0] = fmin(box[0], g->x); box[1] = fmin(box[1], g->y);
+        box[2] = fmax(box[2], g->x + g->w); box[3] = fmax(box[3], g->y + g->h);
+    }
+    float sigma = (float)fmin(fmax(blur / SMALL, 0.5), 12);
+    // Reading the whole film costs more than the blur itself: only what the panes can show.
+    double reach = (ceil(3 * sigma) + 2) * SMALL;
+    int near[4] = {(int)fmax(box[0] - reach, 0), (int)fmin(box[2] + reach, TW), (int)fmax(box[1] - reach, 0),
+                   (int)fmin(box[3] + reach, TH)};
+    for (int pass = 0; pass < 3; pass++) {
+        // Down to 0, across to 1, then down the columns back to 0.
+        int dir[2] = {pass == 1, pass == 2};
+        struct pl_shader_var shrink_vars[] = {
+            {.var = {.name = "place", .type = PL_VAR_SINT, .dim_v = 4, .dim_m = 1, .dim_a = 1}, .data = place, .dynamic = true},
+            {.var = {.name = "area", .type = PL_VAR_SINT, .dim_v = 4, .dim_m = 1, .dim_a = 1}, .data = area, .dynamic = true},
+            {.var = pl_var_int("black_y"), .data = &black, .dynamic = true},
+            {.var = {.name = "near", .type = PL_VAR_SINT, .dim_v = 4, .dim_m = 1, .dim_a = 1}, .data = near, .dynamic = true},
+        }, blur_vars[] = {
+            {.var = {.name = "dir", .type = PL_VAR_SINT, .dim_v = 2, .dim_m = 1, .dim_a = 1}, .data = dir, .dynamic = true},
+            {.var = pl_var_float("sigma"), .data = &sigma, .dynamic = true},
+        };
+        struct pl_shader_desc desc = {
+            .desc = {.name = "film", .type = PL_DESC_SAMPLED_TEX},
+            .binding = {.object = pass ? e->blur[pass - 1] : codes, .sample_mode = PL_TEX_SAMPLE_NEAREST}};
+        pl_shader sh = pl_dispatch_begin(e->dp);
+        bool ok = pl_shader_custom(sh, &(struct pl_custom_shader) {
+            .body = !pass ?
+                "ivec2 at = ivec2(gl_FragCoord.xy) * 8;\n"
+                "vec3 sum = vec3(0.0);\n"
+                "bool wanted = at.x + 8 > near.x && at.x < near.y && at.y + 8 > near.z && at.y < near.w;\n"
+                "for (int y = 2; wanted && y < 8; y += 4) for (int x = 2; x < 8; x += 4) {\n"
+                "    ivec2 p = at + ivec2(x, y), s = p - place.xy;\n"
+                "    bool in_film = all(greaterThanEqual(s, ivec2(0))) && all(lessThan(s, place.zw)) &&\n"
+                "                   p.x >= area.x && p.x < area.y && p.y >= area.z && p.y < area.w;\n"
+                "    sum += in_film ? clamp(texelFetch(film, s, 0).rgb, 0.0, 1.0)\n"
+                "                   : vec3(float(black_y), 2048.0, 2048.0) / 4095.0;\n"
+                "}\n"
+                "color = vec4(sum / 4.0, 1.0);\n" :
+                "ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(film, 0) - 1;\n"
+                "vec3 sum = vec3(0.0);\n"
+                "float total = 0.0;\n"
+                "int reach = int(ceil(3.0 * sigma));\n"
+                "for (int i = -reach; i <= reach; i++) {\n"
+                "    float k = exp(-float(i * i) / (2.0 * sigma * sigma));\n"
+                "    sum += k * texelFetch(film, clamp(at + i * dir, ivec2(0), last), 0).rgb;\n"
+                "    total += k;\n"
+                "}\n"
+                "color = vec4(sum / total, 1.0);\n",
+            .input = PL_SHADER_SIG_NONE, .output = PL_SHADER_SIG_COLOR, .output_w = BW, .output_h = BH,
+            .variables = pass ? blur_vars : shrink_vars, .num_variables = pass ? 2 : 4,
+            .descriptors = &desc, .num_descriptors = 1,
+            .description = pass ? "Suisui: blur under glass" : "Suisui: film for glass",
+        });
+        if (!ok) { pl_dispatch_abort(e->dp, &sh); return false; }
+        if (!pl_dispatch_finish(e->dp, pl_dispatch_params(.shader = &sh, .target = e->blur[pass == 1]))) return false;
+    }
+    return true;
+}
+
 static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int w, int h, unsigned black_y,
-                     const unsigned margins[4], bool overlay, const int pointer_rect[4], const uint32_t *packets,
-                     unsigned count)
+                     const unsigned margins[4], bool overlay, const int pointer_rect[4],
+                     const struct suisui_glass *glass, int panes, const uint32_t *packets, unsigned count)
 {
     pl_gpu gpu = e->vk->gpu;
     // The overlay pass draws the pointer too: with no overlay, an empty image stands in for it.
@@ -222,6 +307,16 @@ static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int 
     // pixels outside it to the player; encoded bars are near-black noise the TV shows as grey.
     int area[4] = {(int)margins[0], TW - (int)margins[1], (int)margins[2], TH - (int)margins[3]};
     unsigned n = count ? count : 1;
+    float pane_box[4] = {TW, TH, 0, 0};     // around all of them
+    float pane_rect[SUISUI_MAX_GLASS][4] = {{0}}, pane_look[SUISUI_MAX_GLASS][4] = {{0}};
+    for (int i = 0; i < panes; i++) {
+        const struct suisui_glass *g = &glass[i];
+        pane_box[0] = fminf(pane_box[0], g->x); pane_box[1] = fminf(pane_box[1], g->y);
+        pane_box[2] = fmaxf(pane_box[2], g->x + g->w); pane_box[3] = fmaxf(pane_box[3], g->y + g->h);
+        memcpy(pane_rect[i], (float[4]){g->x + g->w / 2, g->y + g->h / 2, g->w / 2, g->h / 2}, sizeof(pane_rect[i]));
+        memcpy(pane_look[i], (float[4]){fminf(g->radius, fminf(g->w, g->h) / 2), g->saturation, g->opacity, 0},
+               sizeof(pane_look[i]));
+    }
     struct pl_shader_var vars[] = {
         {.var = {.name = "metadata_words", .type = PL_VAR_UINT, .dim_v = 4, .dim_m = 1, .dim_a = 32 * n},
          .data = packets, .dynamic = true},
@@ -235,9 +330,15 @@ static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int 
         {.var = pl_var_int("gui_on"), .data = &gui_on, .dynamic = true},
         {.var = {.name = "pointer_rect", .type = PL_VAR_SINT, .dim_v = 4, .dim_m = 1, .dim_a = 1}, .data = pointer_rect,
          .dynamic = true},
+        {.var = pl_var_int("panes"), .data = &panes, .dynamic = true},
+        {.var = pl_var_vec4("pane_box"), .data = pane_box, .dynamic = true},
+        {.var = {.name = "pane_rect", .type = PL_VAR_FLOAT, .dim_v = 4, .dim_m = 1, .dim_a = SUISUI_MAX_GLASS},
+         .data = pane_rect, .dynamic = true},
+        {.var = {.name = "pane_look", .type = PL_VAR_FLOAT, .dim_v = 4, .dim_m = 1, .dim_a = SUISUI_MAX_GLASS},
+         .data = pane_look, .dynamic = true},
     };
     enum pl_tex_sample_mode lut_mode = e->lut_linear ? PL_TEX_SAMPLE_LINEAR : PL_TEX_SAMPLE_NEAREST;
-    struct pl_shader_desc desc[5] = {
+    struct pl_shader_desc desc[6] = {
         {.desc = {.name = "codes", .type = PL_DESC_SAMPLED_TEX},
          .binding = {.object = codes, .sample_mode = PL_TEX_SAMPLE_NEAREST}},
         {.desc = {.name = "subtitle_gui", .type = PL_DESC_SAMPLED_TEX},
@@ -248,11 +349,29 @@ static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int 
          .binding = {.object = e->pq, .sample_mode = lut_mode, .address_mode = PL_TEX_ADDRESS_CLAMP}},
         {.desc = {.name = "pointer_image", .type = PL_DESC_SAMPLED_TEX},
          .binding = {.object = pointer_rect[2] > 0 ? e->pointer : e->blank, .sample_mode = PL_TEX_SAMPLE_NEAREST}},
+        {.desc = {.name = "film_blur", .type = PL_DESC_SAMPLED_TEX},
+         .binding = {.object = e->blur[0], .sample_mode = PL_TEX_SAMPLE_LINEAR,
+                     .address_mode = PL_TEX_ADDRESS_CLAMP}},
     };
     pl_shader sh = pl_dispatch_begin(e->dp);
     bool ok = pl_shader_custom(sh, &(struct pl_custom_shader) {
         .header = draw ? "#define CB1_NATIVE_OVERLAY 1\n" CB1_CARRIER_GLSL CB1_PACKET_GLSL CB1_SOURCE_CODES_GLSL
                             CB1_COMPOSITE_HEADER_GLSL
+                            // The film behind each pane of glass, blurred, inside its rounded corners.
+                            "vec3 under_glass(vec3 film, ivec2 pix) {\n"
+                            "    vec2 at = vec2(pix) + 0.5;\n"
+                            "    vec2 n = vec2(2048.0 / 4095.0);\n"
+                            "    for (int i = 0; i < panes; i++) {\n"
+                            "        vec2 d = abs(at - pane_rect[i].xy) - pane_rect[i].zw + pane_look[i].x;\n"
+                            "        float edge = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - pane_look[i].x;\n"
+                            "        float cover = clamp(0.5 - edge, 0.0, 1.0) * pane_look[i].z;\n"
+                            "        if (cover <= 0.0) continue;\n"
+                            "        vec3 b = textureLod(film_blur, at / vec2(3840.0, 2160.0), 0.0).rgb;\n"
+                            "        b.yz = n + (b.yz - n) * pane_look[i].y;\n"
+                            "        film = mix(film, b, cover);\n"
+                            "    }\n"
+                            "    return film;\n"
+                            "}\n"
                           : CB1_CARRIER_GLSL CB1_PACKET_GLSL CB1_SOURCE_CODES_GLSL,
         .body =
             "ivec2 pix = ivec2(gl_FragCoord.xy);\n"
@@ -267,6 +386,8 @@ static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int 
             // CB1's source-space composition: the overlay pixel, converted through the inverse of the film's decode,
             // blended over each lane of the pixel pair (both feed the shared chroma).
             "#ifdef CB1_NATIVE_OVERLAY\n"
+            "if (panes > 0 && all(greaterThan(vec2(pix) + 2.0, pane_box.xy)) && all(lessThan(vec2(pix) - 1.0, pane_box.zw)))\n"
+            "    { self = under_glass(self, pix); peer = under_glass(peer, ivec2(px, pix.y)); }\n"
             "vec4 g = gui_on != 0 ? texelFetch(subtitle_gui, pix, 0) : vec4(0.0);\n"
             "vec4 gp = gui_on != 0 ? texelFetch(subtitle_gui, ivec2(px, pix.y), 0) : vec4(0.0);\n"
             // The pointer over the overlay, premultiplied "over", where its small image lies.
@@ -285,8 +406,8 @@ static bool gpu_pack(struct suisui_engine *e, pl_tex codes, int dx, int dy, int 
             "color = vec4(c.b, c.g, c.r, 1.0);\n",
         .input = PL_SHADER_SIG_NONE, .output = PL_SHADER_SIG_COLOR,
         .output_w = TW, .output_h = TH,
-        .variables = vars, .num_variables = draw ? 10 : 5,
-        .descriptors = desc, .num_descriptors = draw ? 5 : 1,
+        .variables = vars, .num_variables = draw ? 14 : 5,
+        .descriptors = desc, .num_descriptors = draw ? 6 : 1,
         .description = "Suisui: CB1 tunnel packing",
     });
     if (!ok) { pl_dispatch_abort(e->dp, &sh); return false; }
@@ -475,6 +596,8 @@ int suisui_pack(struct suisui_engine *e, const struct suisui_frame *frame, uint8
     bool pointer = f->pointer && f->pointer_w > 0 && f->pointer_h > 0 && e->ov_ok &&
                    ((e->degamma && e->lut_nits == nits) || make_luts(e, nits));
     pointer = upload_pointer(e, f) && pointer;
+    // The shader drawing over the film binds the blur too, used or not.
+    if ((overlay || pointer) && !make_blur(e)) overlay = pointer = false;
     int pointer_rect[4] = {pointer ? f->pointer_x : 0, pointer ? f->pointer_y : 0, pointer ? f->pointer_w : 0,
                            pointer ? f->pointer_h : 0};
     struct dvbridge_geometry g = {.source_width = f->w, .source_height = f->h, .x = dx, .y = dy, .width = pw,
@@ -491,7 +614,11 @@ int suisui_pack(struct suisui_engine *e, const struct suisui_frame *frame, uint8
     const uint32_t *packets = dvbridge_packets(c, &count);
     unsigned margins[4] = {0, 0, 0, 0};
     dvbridge_active_area(c, margins);
-    bool ok = gpu_pack(e, e->codes, dx, dy, pw, ph, black_y, margins, overlay, pointer_rect, packets, count) &&
+    // Without its blur, a pane keeps the overlay's own tint.
+    int panes = overlay && f->glass ? (int)fmin(fmax(f->glass_count, 0), SUISUI_MAX_GLASS) : 0;
+    if (panes && !blur_film(e, e->codes, dx, dy, pw, ph, black_y, margins, f->glass, panes)) panes = 0;
+    bool ok = gpu_pack(e, e->codes, dx, dy, pw, ph, black_y, margins, overlay, pointer_rect, f->glass, panes, packets,
+                       count) &&
               pl_tex_download(gpu, pl_tex_transfer_params(.tex = e->packed, .ptr = out, .row_pitch = out_stride));
     if (!ok) {
         dvbridge_candidate_destroy(c);

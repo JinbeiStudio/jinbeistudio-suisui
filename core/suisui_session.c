@@ -33,6 +33,8 @@ struct image {
     atomic_int refs;
     uint64_t gen;
     struct suisui_session *owner;
+    struct suisui_glass glass[SUISUI_MAX_GLASS];
+    int glass_count;
     uint8_t px[];
 };
 
@@ -63,6 +65,7 @@ struct suisui_session {
     struct suisui_overlay *overlay;
     suisui_overlay_lock_fn ov_lock;
     suisui_overlay_changed_fn ov_changed;
+    suisui_overlay_glass_fn ov_glass;   // optional
     suisui_overlay_unlock_fn ov_unlock;
     suisui_overlay_stop_fn ov_stop;
     // Frames
@@ -201,6 +204,7 @@ static void load_overlay(struct suisui_session *s, const char *name)
         start = (suisui_overlay_start_fn)dlsym(s->overlay_lib, "suisui_overlay_start");
         s->ov_lock = (suisui_overlay_lock_fn)dlsym(s->overlay_lib, "suisui_overlay_lock");
         s->ov_changed = (suisui_overlay_changed_fn)dlsym(s->overlay_lib, "suisui_overlay_changed");
+        s->ov_glass = (suisui_overlay_glass_fn)dlsym(s->overlay_lib, "suisui_overlay_glass");
         s->ov_unlock = (suisui_overlay_unlock_fn)dlsym(s->overlay_lib, "suisui_overlay_unlock");
         s->ov_stop = (suisui_overlay_stop_fn)dlsym(s->overlay_lib, "suisui_overlay_stop");
     }
@@ -536,6 +540,7 @@ static struct image *overlay_now(struct suisui_session *s)
                             for (int k = 0; k < 4; k++)
                                 dp[k] = (uint8_t)(sp[k] + dp[k] * (255 - a) / 255);
                         }
+                i->glass_count = ui && s->ov_glass ? s->ov_glass(s->overlay, i->glass) : 0;
                 i->gen = ++s->gen;
                 pthread_mutex_lock(&s->lock);
                 memcpy(s->dirty[i->gen % HISTORY], dirty, sizeof(dirty));
@@ -583,6 +588,8 @@ static void pack(struct suisui_session *s, int slot, uint64_t id, struct suisui_
     if (ov) {
         f.overlay = ov->px;
         f.overlay_stride = (size_t)TW * 4;
+        f.glass = ov->glass;
+        f.glass_count = ov->glass_count;
         f.overlay_changed = ov->gen != s->engine_gen;
         if (f.overlay_changed && !changed_since_engine(s, ov->gen, f.overlay_dirty))
             memset(f.overlay_dirty, 0, sizeof(f.overlay_dirty));

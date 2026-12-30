@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include "suisui_common.h"
 
-#define SUISUI_ENGINE_API 7
+#define SUISUI_ENGINE_API 8
 
 struct suisui_frame {
     int w, h;                       /* picture size; w must be 3840, h <= 2160 */
@@ -55,6 +55,9 @@ struct suisui_frame {
      * NULL or comes from an FFmpeg with another layout, so the player can use any FFmpeg. NULL = dovi only. */
     const uint8_t *rpu;
     size_t rpu_size;
+    /* The overlay's panes of glass (at most SUISUI_MAX_GLASS); ignored without an overlay. */
+    const struct suisui_glass *glass;
+    int glass_count;
 };
 
 enum { SUISUI_TRANSFER_PQ = 0, SUISUI_TRANSFER_HLG = 1, SUISUI_TRANSFER_SDR = 2 };

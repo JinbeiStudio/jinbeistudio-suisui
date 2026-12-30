@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Functional tests for the WebKit overlay plug-in: a transparent web page under an opaque cover window, as in an app
  * during a TV-led film. Checks transparency, that the covered page stays live, that it is snapshotted only when it
- * changes, the changed part, and that stopping gives the page back to macOS. Exit 77 without a window server.
+ * changes, the changed part, that animations and glass reach the film, where the page's glass is, and that stopping gives the page and its window
+ * back. SUISUI_SNAPSHOTS=1 tests the fallback, which has neither. Exit 77 without a window server.
  * Usage: webkit_test <libsuisui-webkit.dylib>. */
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
@@ -14,6 +15,7 @@ static suisui_overlay_lock_fn lock_;
 static suisui_overlay_changed_fn changed_;
 static suisui_overlay_unlock_fn unlock_;
 static suisui_overlay_stop_fn stop_;
+static suisui_overlay_glass_fn glass_;
 
 static int snapshots;
 static IMP real_snapshot;
@@ -66,7 +68,8 @@ int main(int argc, char **argv) { @autoreleasepool {
     changed_ = (suisui_overlay_changed_fn)dlsym(lib, "suisui_overlay_changed");
     unlock_ = (suisui_overlay_unlock_fn)dlsym(lib, "suisui_overlay_unlock");
     stop_ = (suisui_overlay_stop_fn)dlsym(lib, "suisui_overlay_stop");
-    assert(start && lock_ && changed_ && unlock_ && stop_);
+    glass_ = (suisui_overlay_glass_fn)dlsym(lib, "suisui_overlay_glass");
+    assert(glass_ && start && lock_ && changed_ && unlock_ && stop_);
     Method m = class_getInstanceMethod([WKWebView class], @selector(takeSnapshotWithConfiguration:completionHandler:));
     real_snapshot = method_setImplementation(m, (IMP)counted_snapshot);
 
@@ -74,11 +77,16 @@ int main(int argc, char **argv) { @autoreleasepool {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 240, 135)
                                               styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
-    w.opaque = NO;
-    w.backgroundColor = NSColor.clearColor;
+    // As an app's window: opaque, with a black video view behind the page.
+    w.backgroundColor = NSColor.blackColor;
+    NSView *video = [[NSView alloc] initWithFrame:w.contentView.bounds];
+    video.wantsLayer = YES;
+    video.layer.backgroundColor = NSColor.blackColor.CGColor;
+    [w.contentView addSubview:video];
     WKWebView *v = [[WKWebView alloc] initWithFrame:w.contentView.bounds configuration:[WKWebViewConfiguration new]];
     [v setValue:@NO forKey:@"drawsBackground"];
-    w.contentView = v;
+    [w.contentView addSubview:v];
+    bool window = !getenv("SUISUI_SNAPSHOTS");
     [w orderFrontRegardless];   // small, in the bottom-left corner: the test shows briefly on the screen
     NSWindow *cover = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10, -10, 260, 155)
                                                   styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
@@ -130,9 +138,72 @@ int main(int argc, char **argv) { @autoreleasepool {
     snapshots = 0;
     spin(2.5);
     assert(snapshots <= 1);
+    assert(!window || !snapshots);
+
+    // A fade shows its steps, and glass blurs the stripes behind it.
+    eval(v, @"document.body.insertAdjacentHTML('beforeend', `<style>@keyframes f{from{opacity:0}to{opacity:1}}</style>"
+            @"<div style='position:absolute;left:70%;top:40%;width:20%;height:20%;background:#fff;animation:f 1s linear infinite alternate'></div>"
+            @"<div style='position:absolute;left:5%;top:5%;width:30%;height:30%;background:repeating-linear-gradient(90deg,#fff 0 4px,#000 4px 8px)'></div>"
+            @"<div style='position:absolute;left:5%;top:5%;width:30%;height:30%;backdrop-filter:blur(20px)'></div>`)");
+    spin(0.5);
+    bool seen[256] = {false};
+    int steps = 0;
+    for (int i = 0; i < 100; i++) {
+        spin(0.02);
+        pixel(o, 0.8, 0.5, px);
+        if (!seen[px[3]]) { seen[px[3]] = true; steps++; }
+    }
+    int low = 255, high = 0;
+    for (int i = 0; i < 40; i++) {
+        pixel(o, 0.17 + i * 0.001, 0.2, px);
+        low = MIN(low, px[1]); high = MAX(high, px[1]);
+    }
+    printf("%s: %d steps of a fade, stripes under glass differ by %d\n", window ? "window" : "snapshots", steps, high - low);
+    if (window) assert(steps >= 8 && high - low < 60);
+    // The film can't be blurred by the page: the overlay says where the glass is, cut by what clips it, as it moves.
+    eval(v, @"document.body.innerHTML = `<style>@keyframes m{from{transform:translateX(0)}to{transform:translateX(96px)}}</style>"
+            @"<div style='position:absolute;left:24px;top:27px;width:48px;height:27px;overflow:hidden'>"
+            @"<div style='width:96px;height:27px;background:#fff8;backdrop-filter:blur(6px) saturate(1.5)'></div></div>"
+            @"<div style='position:absolute;left:24px;top:81px;width:24px;height:24px;border-radius:12px;opacity:.5;"
+            @"background:#fff;backdrop-filter:blur(6px);animation:m 2s linear infinite alternate'></div>`");
+    spin(0.5);
+    struct suisui_glass g[SUISUI_MAX_GLASS];
+    float moved_from = 0, moved_to = 0, off = 0;
+    for (int i = 0; i < 40; i++) {
+        spin(0.02);
+        const uint8_t *shot = lock_(o, &stride, &gen);
+        int panes = glass_(o, g);
+        assert(shot && panes == 2);
+        assert(fabsf(g[0].x - 384) < 2 && fabsf(g[0].y - 432) < 2 && fabsf(g[0].w - 768) < 2 && fabsf(g[0].h - 432) < 2);
+        assert(fabsf(g[0].blur - 96) < 1 && fabsf(g[0].saturation - 1.5f) < 0.01f && g[0].opacity == 1);
+        assert(fabsf(g[1].radius - 192) < 2 && fabsf(g[1].opacity - 0.5f) < 0.01f);
+        // Where the moving pane's own pixels start, against where it is said to be.
+        const uint8_t *row = shot + (size_t)(g[1].y + g[1].h / 2) * stride;
+        int left = 0;
+        while (left < SUISUI_TUNNEL_W && row[left * 4 + 3] < 64) left++;
+        off = MAX(off, fabsf(left - g[1].x));
+        if (!i || g[1].x < moved_from) moved_from = g[1].x;
+        moved_to = MAX(moved_to, g[1].x);
+        unlock_(o);
+    }
+    // More round buttons than a player shows, uneven ones and pills included: each keeps its glass and its shape.
+    eval(v, @"document.body.innerHTML = Array.from({length: 24}, (_, i) => `<div style='position:absolute;"
+            @"left:${2 + i % 12 * 19}px;top:${20 + (i / 12 | 0) * 40}px;width:16px;height:${i % 2 ? 15.5 : 16}px;"
+            @"border-radius:${i % 3 ? '50%' : '999px'};background:#fff4;backdrop-filter:blur(3px)'></div>`).join('')");
+    spin(0.5);
+    lock_(o, &stride, &gen);
+    int round = 0, buttons = glass_(o, g);
+    for (int i = 0; i < buttons; i++) round += fabsf(g[i].radius - fminf(g[i].w, g[i].h) / 2) < 12;
+    unlock_(o);
+    printf("%d of 24 buttons under glass, %d round\n", buttons, round);
+    assert(buttons == 24 && round == 24);
+    printf("glass followed over %.0f pixels, at most %.0f off\n", moved_to - moved_from, off);
+    assert(!window || moved_to - moved_from > 100);
+    assert(!window || (!w.opaque && video.layer.opacity == 0));
 
     stop_(o);
     spin(0.5);
+    assert(w.opaque && [w.backgroundColor isEqual:NSColor.blackColor] && video.layer.opacity == 1);
     // The cover still hides the page: detection is back, so it goes hidden again.
     [cover orderOut:nil];
     [cover orderFrontRegardless];

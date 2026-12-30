@@ -401,3 +401,16 @@ offline, Nov 26) → our metadata embedding → our own IOMFB swap. All userland
   the chip colour-manages and dithers. Our own `===1` surface as the full-screen layer's contents is composited by
   WindowServer (264 swaps, layer-0 CRC differs from our direct swap's): WindowServer won't carry the exact tunnel.
   Verdict: the cover plus our own passthrough swaps remains the only working route.
+
+## Dolby sound and the TV's Dolby Vision (Dec 30, LG C4, TrueHD)
+
+- With the picture already in Dolby Vision, changing the sound output's physical format makes the TV leave it for about
+  0.4 s (`isDolbyHDR` 2, 0, 2); starting and stopping the sound afterwards doesn't. In two starts out of two with that
+  drop on one film, the TV then took TrueHD for PCM at 192 kHz (a hiss); never in three starts with the format set before.
+- The format doesn't outlive the program that set it, and while it is set macOS's default output is the Mac's speakers.
+- A black first tunnel image sent right after the mode change made no difference.
+- Set before the mode change and held: one lock, one mute, MAT recognised.
+- E-AC-3 has look-alikes in the TV's list (`cec3`, `cc+3`, `cd+3`, all 192 kHz). Holding `cec3` while mpv asks for `cc+3`
+  is still a change during the film: `isDolbyHDR` 2, 0, 2 again. With `cc+3` held: one lock and both badges together, in
+  the two starts the TV logged.
+- The mouse on the real TV (228 images with it moving): 42 ms between readings, 9 in 10 under 48 ms.

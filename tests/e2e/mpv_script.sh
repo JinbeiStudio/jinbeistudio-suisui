@@ -58,10 +58,13 @@ printf 'dolbytv yes\ndolby yes\n' > $dir/info
 # Sound passed through: the script picks display-vdrop, as display-resample can't resample it.
 eac3=${dv:h}/p81-2160-eac3.mkv
 if [[ -f $eac3 ]]; then
+  # The TV gets the sound's format along with its mode, and the film's sound goes to it by name.
+  printf 'dolbytv yes\ndolby yes\nsound C4-0\n' > $dir/info
   log=$($mpv --no-config --script=$script --script-opts=suisui-mode=$dir/mode --dvtunnel-headless --ao=null --vo=null \
         --audio-spdif=eac3 --length=1 --msg-level=cplayer=v $eac3 2>&1)
   echo $log | grep -q 'video-sync="display-vdrop"' || { echo "passthrough kept display-resample"; exit 1; }
-  rm -f $dir/modes
+  echo $log | grep -q 'audio-device="coreaudio/C4-0"' || { echo "the sound wasn't sent to the TV"; exit 1; }
+  [[ $(switches) == 'info|dolbytv 24.000 eac3|back|' ]] || { echo "the sound's format didn't go with the mode"; exit 1; }
 fi
 log=$(run $plain)
 echo $log | grep -q "Dolby Vision tunnel output" && { echo "a file without Dolby Vision went to the dvtunnel output"; exit 1; }

@@ -27,6 +27,7 @@ require("mp.options").read_options(opts, "suisui")
 local saved                 -- vo, hwdec and video-sync to restore after a TV-led film
 local lldv                  -- low-latency: the peak pinned and the settings to restore
 local dv_file               -- this file is Suisui's (TV-led or low-latency): match content leaves it alone
+local sound_device           -- the TV's sound is held in a Dolby format: the audio-device to restore
 local matched, going_back   -- match content switched the TV; the timer taking it back between files
 
 -- Profiles the engine rebuilds: 5, 7 (both layers), 8 and 10 (AV1), up to 3840 wide.
@@ -72,8 +73,14 @@ local function lldv_stop()
     mp.command_native({ name = "subprocess", args = { opts.mode, "back" }, playback_only = false })
 end
 
+local function sound_back()
+    if sound_device then mp.set_property("audio-device", sound_device) end
+    sound_device = nil
+end
+
 local function stop()
     lldv_stop()
+    sound_back()
     if not saved then return end
     mp.set_property("vo", saved.vo)
     mp.set_property("hwdec", saved.hwdec)
@@ -125,14 +132,41 @@ mp.observe_property("video-params/gamma", "string", function(_, gamma)
     if gamma and gamma ~= "auto" and (opts.match_range == "yes" or opts.match_rate == "yes") then match(gamma) end
 end)
 
-local function start(fps)
+-- The Dolby format the film's sound will be sent in untouched, or nil. Tracks aren't selected yet when the TV switches:
+-- the chosen or preferred one is guessed; a wrong guess is put right as soon as the sound opens.
+local function passed_codec(output)
+    local wanted, aid = "," .. mp.get_property("audio-spdif", "") .. ",", mp.get_property("aid", "auto")
+    local device = mp.get_property("audio-device", "auto")
+    if not output or aid == "no" or (device ~= "auto" and device ~= "coreaudio/" .. output) then return end
+    local best, best_rank
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+        if t.type == "audio" then
+            local rank = 1000 + (t.default and 0 or 1)
+            for i, l in ipairs(mp.get_property_native("alang") or {}) do
+                if t.lang and t.lang:sub(1, 2) == l:sub(1, 2) then rank = math.min(rank, i * 2 + (t.default and 0 or 1)) end
+            end
+            if tostring(t.id) == aid then rank = 0 end
+            if not best_rank or rank < best_rank then best, best_rank = t.codec, rank end
+        end
+    end
+    return best and wanted:find("," .. best .. ",", 1, true) and best or nil
+end
+
+local function start(fps, output)
     saved = { vo = mp.get_property("vo"), hwdec = mp.get_property("hwdec"), sync = mp.get_property("video-sync") }
     -- The engine reads the decoded frames from memory: the Mac's decoder with a copy back, or software (AV1 and
     -- anything it can't decode fall back to software on their own).
     mp.set_property("hwdec", opts.hwdec)
     mp.set_property("dvtunnel-cover-screen", opts.screen)
     mp.set_property("dvtunnel-switch", opts.mode)
-    mp.set_property("dvtunnel-switch-args", string.format("dolbytv,%.3f", fps or 0))
+    -- The TV's sound changes format before its picture mode, so it shows Dolby Vision and Atmos at once. macOS then moves
+    -- its own sound elsewhere: the film's is sent to the TV by name.
+    local sound = passed_codec(output)
+    if sound then
+        sound_device = mp.get_property("audio-device")
+        mp.set_property("audio-device", "coreaudio/" .. output)
+    end
+    mp.set_property("dvtunnel-switch-args", string.format("dolbytv,%.3f", fps or 0) .. (sound and "," .. sound or ""))
     mp.set_property("dvtunnel-switch-back", "back")
     -- The TV runs at the film's rate: playback follows its refresh, as Kodi's "sync playback to display".
     mp.set_property("dvtunnel-refresh", string.format("%.3f", fps or 0))
@@ -152,12 +186,12 @@ mp.add_hook("on_preloaded", 50, function()
     for _, t in ipairs(mp.get_property_native("track-list") or {}) do
         if t.type == "video" and not t.image then
             if opts.enabled ~= "yes" or not t["dolby-vision-profile"] then return end
-            local info = opts.output == "tvled" and {} or tv_info()
-            local tvled_offered = info.dolbytv ~= "no"
+            local info = tv_info()
+            local tvled_offered = opts.output == "tvled" or info.dolbytv ~= "no"
             -- Suisui's own switch keeps the mode saved by match content and goes back to it at the end.
             if opts.output ~= "lldv" and tvled_offered and tv_led(t) then
                 dv_file = true; cancel_back(); matched = false
-                start(t["demux-fps"])
+                start(t["demux-fps"], info.sound)
             elseif opts.output == "lldv" or (opts.output == "auto" and info.dolby == "yes") then
                 dv_file = true; cancel_back(); matched = false
                 lldv_start(t["demux-fps"], info)
@@ -172,6 +206,12 @@ end)
 mp.observe_property("audio-out-params/format", "string", function(_, format)
     if not saved then return end
     local passthrough = format and format:find("^spdif") ~= nil
+    -- Ordinary sound after all (another track, no exclusive access): it can't play in the Dolby format.
+    if sound_device and format and not passthrough then
+        mode_now("sound", "back")
+        sound_back()
+        mp.command("ao-reload")
+    end
     mp.set_property("video-sync", passthrough and "display-vdrop" or "display-resample")
 end)
 

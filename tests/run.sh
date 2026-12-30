@@ -87,6 +87,7 @@ for g in $groups; do
       build clang -g -O1 -fobjc-arc -Wall -I$root/include -o $out/webkit_test webkit/webkit_test.m \
         -framework Cocoa -framework WebKit
       check webkit-overlay $out/webkit_test $root/build/libsuisui-webkit.dylib
+      check webkit-snapshots env SUISUI_SNAPSHOTS=1 $out/webkit_test $root/build/libsuisui-webkit.dylib
       ;;
     e2e)
       mpv=$root/players/mpv/mpv/build/mpv clips=$PWD/clips/out
@@ -110,6 +111,7 @@ for g in $groups; do
       check mpv-hwdec e2e/mpv_hwdec.sh $mpv $clips/p81-2160.mkv 0
       check mpv-hwdec-p7 e2e/mpv_hwdec.sh $mpv ${SUISUI_P7_CLIP:-$HOME/Movies/dv-test/avatar-p7.mkv} 30 el
       check mpv-chroma e2e/mpv_chroma.sh $mpv $clips/p81-2160-topleft.mkv
+      check mpv-image-subs e2e/mpv_image_subs.sh $mpv $clips/p81-2160.mkv
       check mpv-pause-osd e2e/mpv_pause.sh $mpv $clips/p81-1080.mkv
       check mpv-script e2e/mpv_script.sh $mpv $clips/p81-2160.mkv $clips/plain.mkv
       # Profile 7 needs a real dual-layer stream (none can be generated): SUISUI_P7_CLIP, skipped without one.

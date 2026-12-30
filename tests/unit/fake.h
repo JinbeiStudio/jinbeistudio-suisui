@@ -10,5 +10,7 @@ struct fake_call {
     int hold;                   /* overlay_hold */
     double gui_nits;
     int pointer, pointer_x, pointer_y, pointer_changed;   /* the pointer it was given (pointer = 0: none) */
+    int panes;                  /* glass it was given, and where the first one starts */
+    float pane_x;
 };
 #endif

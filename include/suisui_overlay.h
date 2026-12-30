@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include "suisui_common.h"
 
-#define SUISUI_OVERLAY_API 1
+#define SUISUI_OVERLAY_API 2
 
 struct suisui_overlay;
 
@@ -22,11 +22,14 @@ typedef const uint8_t *(*suisui_overlay_lock_fn)(struct suisui_overlay *o, size_
 /* Between lock and unlock: the part (x0, y0, x1, y1) that changed since generation since; all of the image when since
  * is 0 or too old to tell. */
 typedef void (*suisui_overlay_changed_fn)(struct suisui_overlay *o, uint64_t since, int rect[4]);
+/* Optional, between lock and unlock: the image's panes of glass, over which the film is to be blurred; how many. A pane
+ * that moves makes a new generation. */
+typedef int (*suisui_overlay_glass_fn)(struct suisui_overlay *o, struct suisui_glass out[SUISUI_MAX_GLASS]);
 typedef void (*suisui_overlay_unlock_fn)(struct suisui_overlay *o);
 /* Stops the source; it may finish freeing itself later, on its own thread. */
 typedef void (*suisui_overlay_stop_fn)(struct suisui_overlay *o);
 
 /* Exported names: suisui_overlay_start, suisui_overlay_lock, suisui_overlay_changed, suisui_overlay_unlock,
- * suisui_overlay_stop. */
+ * suisui_overlay_stop; optional: suisui_overlay_glass. */
 
 #endif

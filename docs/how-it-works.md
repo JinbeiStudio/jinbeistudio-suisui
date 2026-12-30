@@ -30,6 +30,13 @@ signal isn't in macOS.
 All of this runs with SIP on: no system file is changed, no process is injected, no kernel extension is installed. It
 does use private macOS interfaces (the display controller's), which a macOS update may change.
 
+## Dolby sound
+
+Changing the TV's sound format while it shows Dolby Vision makes it (LG C4) drop out for about half a second, and sometimes
+take TrueHD for ordinary sound, which is heard as a hiss. `suisui-mode dolbytv <fps> truehd` therefore sets the format
+first, then the picture mode, and the TV wakes up once with both. macOS undoes a format when the program that set it
+ends: a small copy of `suisui-mode` holds it until `back`, or until the player is gone.
+
 ## Subtitles and player controls
 
 The tunnel must be the only thing on screen, so anything drawn over the film is blended into it before packing, the way
@@ -37,8 +44,12 @@ Kodi hands its interface to CB1: the overlay is converted into the film's own co
 after the TV's Dolby Vision processing, and the metadata stops the TV from blacking out bars while it shows.
 
 - Subtitles and the player's on-screen display come from the player (mpv draws them).
-- Apps whose controls are a web page (the WebKit overlay plug-in) get their own page snapshotted from inside the app,
-  only when it changed, with only the changed part uploaded.
+- An HDR disc's picture subtitles hold PQ levels: they are converted to the layer's, or their shadow would turn grey.
+- Apps whose controls are a web page (the WebKit overlay plug-in) get their own page captured from inside the app, only
+  when it changed, with only the changed part uploaded. Under the cover it is the window as macOS draws it, with its
+  animations and glass effects; WebKit's snapshots, without either, are the fallback. The page
+  can't blur the film, which isn't in it: the plug-in tells the engine where its glass is (`backdrop-filter`), and the
+  engine blurs the film there before drawing the page on top.
 
 ## Parts
 

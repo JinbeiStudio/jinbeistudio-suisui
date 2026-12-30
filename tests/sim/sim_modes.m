@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 // The LG C4's modes and mode changes, for suisui-mode: linked with core/mode.m in place of macOS's CADisplay. The state
 // lives in files, as each command is its own process. SUISUI_SIM=air|mini|none, SUISUI_SIM_DIR=folder (mode, log).
+#import <CoreAudio/CoreAudio.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 
@@ -84,3 +85,42 @@ CGError CGGetOnlineDisplayList(uint32_t max, CGDirectDisplayID *ids, uint32_t *n
     return kCGErrorSuccess;
 }
 boolean_t CGDisplayIsBuiltin(CGDirectDisplayID d) { return d == 1; }
+
+// The TV's sound device: one stream, in the format named in the file "sound" (lpcm without it), each change logged.
+static AudioStreamBasicDescription sound_format(UInt32 id)
+{
+    return (AudioStreamBasicDescription){.mFormatID = id, .mChannelsPerFrame = 2,
+        .mSampleRate = id == 'mtc+' ? 768000 : id == 'cec3' || id == 'cc+3' ? 192000 : 48000};
+}
+OSStatus AudioObjectGetPropertyData(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 qn, const void *q,
+                                    UInt32 *size, void *out)
+{
+    UInt32 one = a->mSelector == kAudioDevicePropertyTransportType ? kAudioDeviceTransportTypeDisplayPort : 7;
+    NSString *now = [NSString stringWithContentsOfFile:path(@"sound") encoding:NSUTF8StringEncoding error:nil];
+    AudioStreamBasicDescription f = sound_format(now.length == 4 ? CFSwapInt32HostToBig(*(const UInt32 *)now.UTF8String) : 'lpcm');
+    const AudioStreamRangedDescription all[] = {{sound_format('lpcm')}, {sound_format('cac3')}, {sound_format('cec3')}, {sound_format('cc+3')}, {sound_format('mtc+')}};
+    const void *from = &one;
+    UInt32 n = sizeof(one);
+    if (a->mSelector == kAudioStreamPropertyPhysicalFormat) from = &f, n = sizeof(f);
+    if (a->mSelector == kAudioStreamPropertyAvailablePhysicalFormats) from = all, n = sizeof(all);
+    // As on the real one: while the TV's sound is in a Dolby format, macOS's own output is the Mac's speakers.
+    if (a->mSelector == kAudioHardwarePropertyDefaultOutputDevice && f.mFormatID != 'lpcm') one = 8;
+    if (a->mSelector == kAudioDevicePropertyTransportType && o == 8) one = kAudioDeviceTransportTypeBuiltIn;
+    CFStringRef uid = CFSTR("SIM-C4");
+    if (a->mSelector == kAudioDevicePropertyDeviceUID) from = &uid, n = sizeof(uid);
+    if (*size < n) return kAudioHardwareBadPropertySizeError;
+    memcpy(out, from, n);
+    *size = n;
+    return noErr;
+}
+OSStatus AudioObjectSetPropertyData(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 qn, const void *q,
+                                    UInt32 size, const void *in)
+{
+    UInt32 id = CFSwapInt32HostToBig(((const AudioStreamBasicDescription *)in)->mFormatID);
+    NSString *name = [[NSString alloc] initWithBytes:&id length:4 encoding:NSUTF8StringEncoding];
+    [name writeToFile:path(@"sound") atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    FILE *f = fopen(path(@"log").UTF8String, "a");
+    fprintf(f, "sound %s|", name.UTF8String);
+    fclose(f);
+    return noErr;
+}

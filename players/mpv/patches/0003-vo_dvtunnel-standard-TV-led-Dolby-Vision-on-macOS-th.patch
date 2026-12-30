@@ -1,4 +1,4 @@
-From c985a407d95645d4d7bcc0ac743f18da1fc24bea Mon Sep 17 00:00:00 2001
+From b5c897b8b4a8c6f40d2779fa5d347244dd32adf1 Mon Sep 17 00:00:00 2001
 From: JinbeiStudio <62211509+JinbeiStudio@users.noreply.github.com>
 Date: Fri, 11 Dec 2026 15:02:17 +0100
 Subject: [PATCH 3/3] vo_dvtunnel: standard (TV-led) Dolby Vision on macOS
@@ -13,8 +13,8 @@ Suisui checkout>.
  meson.build             |  11 ++
  meson.options           |   1 +
  video/out/vo.c          |   4 +
- video/out/vo_dvtunnel.c | 346 ++++++++++++++++++++++++++++++++++++++++
- 4 files changed, 362 insertions(+)
+ video/out/vo_dvtunnel.c | 399 ++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 415 insertions(+)
  create mode 100644 video/out/vo_dvtunnel.c
 
 diff --git a/meson.build b/meson.build
@@ -72,10 +72,10 @@ index c90a55cc4c..6d22b8bf9f 100644
      // should not be auto-selected
 diff --git a/video/out/vo_dvtunnel.c b/video/out/vo_dvtunnel.c
 new file mode 100644
-index 0000000000..2e89dbee8f
+index 0000000000..65b67e08a6
 --- /dev/null
 +++ b/video/out/vo_dvtunnel.c
-@@ -0,0 +1,346 @@
+@@ -0,0 +1,399 @@
 +/*
 + * Standard (TV-led) Dolby Vision on macOS through Suisui (https://github.com/JinbeiStudio/jinbeistudio-suisui): each decoded frame
 + * and its Dolby Vision metadata go to a Suisui session, which packs them into the HDMI tunnel and shows them on the
@@ -88,6 +88,7 @@ index 0000000000..2e89dbee8f
 +#include <math.h>
 +#include <CoreVideo/CoreVideo.h>
 +#include <libavutil/buffer.h>
++#include <libplacebo/colorspace.h>
 +
 +#include "common/msg.h"
 +#include "osdep/timer.h"
@@ -109,6 +110,7 @@ index 0000000000..2e89dbee8f
 +    struct suisui_session *s;
 +    int ahead;
 +    struct mp_draw_sub_cache *osd_cache;
++    struct sub_bitmaps *image_subs;     // the last picture subtitles converted by hdr_image_subs()
 +    bool warned_el;
 +    char *cover_path, *cover_screen, *engine_path, *switch_path, *overlay, *dump;
 +    char **switch_args, **switch_back;
@@ -252,6 +254,55 @@ index 0000000000..2e89dbee8f
 +    return true;
 +}
 +
++// The picture subtitles of HDR discs hold PQ levels, while the layer given to Suisui is sRGB with its white at 203
++// cd/m2. Releases also pair SDR subtitles with HDR films: their white would be far over any HDR subtitle's, so those
++// are left as they are.
++static struct sub_bitmaps *hdr_image_subs(struct priv *p, struct sub_bitmaps *in)
++{
++    if (in->format != SUBBITMAP_BGRA || !in->video_color_space || !in->packed)
++        return in;
++    if (p->image_subs && p->image_subs->change_id == in->change_id)
++        return p->image_subs;
++    talloc_free(p->image_subs);
++    struct sub_bitmaps *out = p->image_subs = talloc_dup(p, in);
++    out->parts = talloc_memdup(out, in->parts, in->num_parts * sizeof(in->parts[0]));
++    out->packed = talloc_steal(out, mp_image_new_copy(in->packed));
++    if (!out->packed) {
++        TA_FREEP(&p->image_subs);
++        return in;
++    }
++    for (int n = 0; n < out->num_parts; n++) {
++        out->parts[n].bitmap = out->packed->planes[0] + ((uint8_t *)in->parts[n].bitmap - in->packed->planes[0]);
++        out->parts[n].stride = out->packed->stride[0];
++    }
++    const int brightest = lrintf(255 * pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, 1000));
++    uint8_t srgb[256];
++    for (int v = 0; v < 256; v++) {
++        double l = MPMIN(pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, v / 255.0) / PL_COLOR_SDR_WHITE, 1);
++        srgb[v] = lrint(255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * pow(l, 1 / 2.4) - 0.055));
++    }
++    bool sdr = false;
++    for (int pass = 0; pass < 2 && !sdr; pass++) {
++        // Part by part: what lies between them in the packed image is never written.
++        for (int n = 0; n < out->num_parts; n++) {
++            for (int y = 0; y < out->parts[n].h; y++) {
++                uint8_t *px = (uint8_t *)out->parts[n].bitmap + y * (ptrdiff_t)out->parts[n].stride;
++                for (int x = 0; x < out->parts[n].w; x++, px += 4) {
++                    int a = px[3];
++                    for (int c = 0; c < 3 && a; c++) {
++                        int v = MPMIN((px[c] * 255 + a / 2) / a, 255);
++                        if (pass)
++                            px[c] = (srgb[v] * a + 127) / 255;
++                        else if (a > 128 && v > brightest)
++                            sdr = true;
++                    }
++                }
++            }
++        }
++    }
++    return out;
++}
++
 +// mpv's subtitles (and OSD) at a frame's time, as a premultiplied layer over the whole tunnel; NULL when none show.
 +// Valid until the next call.
 +struct subs {
@@ -270,6 +321,8 @@ index 0000000000..2e89dbee8f
 +        p->osd_cache = mp_draw_sub_alloc(p, vo->global);
 +    struct mp_osd_res res = {.w = SUISUI_TUNNEL_W, .h = SUISUI_TUNNEL_H, .display_par = 1};
 +    out->list = osd_render(vo->osd, res, pts, 0, mp_draw_sub_formats);
++    for (int n = 0; out->list && n < out->list->num_items; n++)
++        out->list->items[n] = hdr_image_subs(p, out->list->items[n]);
 +    struct mp_rect act[MAX_SUB_RECTS], mod[MAX_SUB_RECTS];
 +    int nact = 0, nmod = 0;
 +    struct mp_image *sub = out->list ? mp_draw_sub_overlay(p->osd_cache, out->list, act, MAX_SUB_RECTS, &nact,

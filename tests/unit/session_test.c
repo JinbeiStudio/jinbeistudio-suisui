@@ -19,6 +19,7 @@ static int (*engine_count)(void);
 static const struct fake_call *(*engine_call)(int);
 static void (*engine_reset)(int, int, int);
 static void (*overlay_paint)(int, int, int, int, const unsigned char[4]);
+static void (*overlay_glass)(float);
 
 static int released[64];
 static void release(void *ctx) { released[(int)(intptr_t)ctx]++; }
@@ -230,6 +231,26 @@ static void test_overlay_blending_and_changed_part(void)
     assert(c->changed && c->dirty[0] == 10 && c->dirty[1] == 10 && c->dirty[2] == 20 && c->dirty[3] == 20);
     suisui_session_close(s);
     free((void *)subs.pixels);
+}
+
+static void test_glass_goes_with_its_picture(void)
+{
+    engine_reset(5, 5, -1);
+    struct suisui_session *s = open_session(overlay_path, NULL, NULL);
+    const unsigned char a[4] = {10, 10, 10, 128};
+    overlay_glass(300);
+    overlay_paint(0, 0, 50, 50, a);
+    assert(play(s, 1, NULL) == 0);
+    assert(last_for(1)->panes == 1 && last_for(1)->pane_x == 300);
+    overlay_glass(320);
+    overlay_paint(0, 0, 50, 50, a);
+    assert(play(s, 2, NULL) == 0);
+    assert(last_for(2)->pane_x == 320);
+    overlay_glass(0);
+    overlay_paint(0, 0, 50, 50, a);
+    assert(play(s, 3, NULL) == 0);
+    assert(last_for(3)->overlay && last_for(3)->panes == 0);
+    suisui_session_close(s);
 }
 
 static void test_changed_controls_repack_and_go_just_in_time(void)
@@ -461,6 +482,7 @@ int main(int argc, char **argv)
     engine_count = (int (*)(void))dlsym(e, "fake_engine_count");
     engine_call = (const struct fake_call *(*)(int))dlsym(e, "fake_engine_call");
     engine_reset = (void (*)(int, int, int))dlsym(e, "fake_engine_reset");
+    overlay_glass = (void (*)(float))dlsym(o, "fake_overlay_glass");
     overlay_paint = (void (*)(int, int, int, int, const unsigned char[4]))dlsym(o, "fake_overlay_paint");
     assert(engine_count && engine_call && engine_reset && overlay_paint);
     test_refuses_bad_setups();
@@ -471,6 +493,7 @@ int main(int argc, char **argv)
     test_subtitle_rects_are_clipped();
     test_subtitles_changed_part();
     test_overlay_blending_and_changed_part();
+    test_glass_goes_with_its_picture();
     test_changed_controls_repack_and_go_just_in_time();
     test_seek_never_writes_the_picture_on_screen();
     test_dropped_frames_are_given_back();

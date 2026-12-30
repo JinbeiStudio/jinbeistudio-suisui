@@ -6,17 +6,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include "sim.h"
 #include "suisui_display.h"
 
 #define CHECK(c, ...) do { if (!(c)) { printf("FAILED: " __VA_ARGS__); puts(""); fail = 1; } } while (0)
 static int fail;
+static const char *self;    /* also stands in for the cover: run with a duration, it says ready and stays */
 
 static struct suisui_display *open_on(const struct sim_mac *mac, struct sim_link link)
 {
     sim_start(mac, link);
-    struct suisui_display_opts o = {.refresh_hz = link.hz};
+    struct suisui_display_opts o = {.refresh_hz = link.hz, .cover_path = self};
     const char *error = NULL;
     return suisui_display_open(&o, &error);
 }
@@ -70,6 +72,12 @@ static void steady(double hz)
     }
 }
 
+/* Whether the stand-in cover, this test's only child, still runs. */
+static bool covered(void)
+{
+    return waitpid(-1, NULL, WNOHANG) == 0;
+}
+
 static void faults(void)
 {
     struct suisui_display *d = open_on(&sim_macbook_air_m1, (struct sim_link){.hz = 60, .dolby_vision = false});
@@ -78,11 +86,13 @@ static void faults(void)
     suisui_display_close(d);
     d = open_on(&sim_macbook_air_m1, (struct sim_link){.hz = 60, .dolby_vision = true});
     for (int i = 0; i < 10; i++) CHECK(!suisui_display_queue(d, i % 8), "refused while plugged in");
+    CHECK(covered(), "no cover during the film");
     CHECK(sim_read().woken && sim_read().awake == 1, "the Mac may put the TV to sleep during a film");
     sim_unplug();
     int r = 0;
     for (int i = 0; i < 20 && !r; i++) { r = suisui_display_queue(d, i % 8); usleep(20000); }
     CHECK(r < 0, "the TV is gone and frames are still accepted");
+    CHECK(!covered(), "the black cover stays over the desktop once the TV's picture is lost");
     suisui_display_close(d);
     CHECK(sim_read().awake == 0, "the screens can't sleep after the film");
     puts("wrong mode refused, unplugged TV noticed, screens kept on during the film only");
@@ -91,6 +101,8 @@ static void faults(void)
 int main(int argc, char **argv)
 {
     const char *what = argc > 1 ? argv[1] : "";
+    if (atoi(what) > 0) { puts("ready"); fflush(stdout); pause(); }
+    self = !strcmp(what, "faults") ? argv[0] : NULL;
     if (!strcmp(what, "controllers")) controllers();
     else if (!strcmp(what, "steady")) steady(argc > 2 ? atof(argv[2]) : 24);
     else if (!strcmp(what, "faults")) faults();

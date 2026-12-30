@@ -1,14 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-// suisui-mode <dolbytv|dolby|hdr10|sdr|rate> <fps> | back | info: puts the external display in the video's dynamic range
+// suisui-mode <dolbytv|dolby|hdr10|sdr|rate> <fps> [ac3|eac3|truehd] | sound back | back | info: puts the external display in the video's dynamic range
 // at its frame rate, as an Apple TV's "match content" or Kodi does, then restores the mode saved before the first
 // switch. info prints which Dolby Vision modes the TV offers and its low-latency target from its EDID.
 // dolbytv = standard (TV-led) Dolby Vision, the one Suisui needs; dolby = low-latency Dolby Vision; rate = the frame
-// rate only. A TV without HDR10 (or SDR) modes still gets the rate; Dolby Vision is required.
+// rate only. With a codec, the TV's sound is put in that Dolby format first and held until back; sound back undoes
+// only that. A TV without HDR10 (or SDR) modes still gets the rate; Dolby Vision is required.
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
 #include "edid_dv.h"
 #include "mode_pick.h"
+#include "sound.h"
 
 static bool has_builtin_screen(void) {
   CGDirectDisplayID ids[16];
@@ -87,7 +89,9 @@ static int print_info(id ext) {
   NSData *edid = ext ? edid_of(ext) : nil;
   struct suisui_edid_dv dv = suisui_edid_dolby(edid.bytes, edid.length);
   if (dv.has_target) printf("peak %.0f\nmin %.5f\n", suisui_pq_nits(dv.max_pq), suisui_pq_nits(dv.min_pq));
-  else printf("edid %s\n", !edid ? "unavailable" : dv.found ? "dolby block without a target" : "no dolby block");
+  NSString *output = sound_output();
+  if (output) printf("sound %s\n", output.UTF8String);
+  if (!dv.has_target) printf("edid %s\n", !edid ? "unavailable" : dv.found ? "dolby block without a target" : "no dolby block");
   return 0;
 }
 
@@ -96,14 +100,17 @@ int main(int argc, char **argv) { @autoreleasepool {
   NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Suisui"];
   [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   NSString *state = [dir stringByAppendingPathComponent:@"saved-mode.plist"];
+  NSString *sound = [dir stringByAppendingPathComponent:@"saved-sound"];
+  if (!strcmp(argv[1], "sound")) { sound_back(sound); return 0; }
+  if (!strcmp(argv[1], "hold-sound") && argc > 3) return sound_hold(argv[2], atoi(argv[3]), sound);
   id ext = external();
   if (!strcmp(argv[1], "info")) return print_info(ext);   // with no TV: both modes "no"
-  if (!ext) { puts("no external display"); return 1; }
+  if (!ext) { sound_back(sound); puts("no external display"); return 1; }
   id current = [ext valueForKey:@"currentMode"];
 
   if (!strcmp(argv[1], "back")) {
     NSDictionary *saved = [NSDictionary dictionaryWithContentsOfFile:state];
-    if (!saved) { puts("nothing saved"); return 0; }
+    if (!saved) { sound_back(sound); puts("nothing saved"); return 0; }
     NSArray *modes = [ext valueForKey:@"availableModes"];
     // Mac mini (M4): Dolby Vision straight to HDR10 left a green picture, so it goes through SDR first.
     if (!has_builtin_screen() && suisui_range_of(colorMode(current).UTF8String) >= SUISUI_RANGE_DV &&
@@ -115,6 +122,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     for (id m in modes)
       if (same(m, saved)) { if (!same(current, saved)) apply(ext, m); break; }
     [[NSFileManager defaultManager] removeItemAtPath:state error:nil];
+    sound_back(sound);   // after the picture: before it, the TV would blink out of Dolby Vision once more
     printf("back: %s %.2f Hz\n", [saved[@"colorMode"] UTF8String], [saved[@"refreshRate"] doubleValue]);
   } else {
     int want = !strcmp(argv[1], "dolbytv") ? SUISUI_RANGE_DV : !strcmp(argv[1], "dolby") ? SUISUI_RANGE_LLDV
@@ -134,6 +142,7 @@ int main(int argc, char **argv) { @autoreleasepool {
                                                    rate(current), depth(current)}; cur = n++; }
     int pick = suisui_mode_pick(list, n, cur, want, fps, want == SUISUI_RANGE_DV || want == SUISUI_RANGE_LLDV);
     if (pick < 0 || pick >= (int)modes.count) {
+      if (pick >= 0 && argc > 3) sound_start(argv[3], sound);
       printf(pick < 0 ? "no %s mode\n" : "%s: already in it\n", argv[1]);
       return pick < 0 ? 1 : 0;
     }
@@ -142,6 +151,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     free(list);
     if (![[NSFileManager defaultManager] fileExistsAtPath:state]) [describe(current) writeToFile:state atomically:YES];
     printf("%s: %s %.3f Hz %d-bit for a %.3f fps video\n", argv[1], colorMode(best).UTF8String, rate(best), depth(best), fps);
+    if (argc > 3) sound_start(argv[3], sound);
     if (same(current, describe(best))) return 0;   // nothing to change: no blink
     apply(ext, best);
   }

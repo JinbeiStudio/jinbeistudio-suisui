@@ -10,6 +10,15 @@
 enum { SUISUI_TUNNEL_W = 3840, SUISUI_TUNNEL_H = 2160 };
 enum { SUISUI_LOG_ERROR = 0, SUISUI_LOG_WARN = 1, SUISUI_LOG_INFO = 2, SUISUI_LOG_VERBOSE = 3 };
 
+/* A pane of glass in an overlay, in tunnel pixels: the film under it is blurred before the overlay goes on top. */
+enum { SUISUI_MAX_GLASS = 32 };
+struct suisui_glass {
+    float x, y, w, h, radius;       /* a rounded rectangle */
+    float blur;                     /* standard deviation, as CSS's blur() */
+    float saturation;               /* 1 = as it is */
+    float opacity;                  /* 0..1: a pane fading in */
+};
+
 typedef void (*suisui_log_fn)(void *ctx, int level, const char *msg);
 
 static inline void suisui_log(suisui_log_fn log, void *ctx, int level, const char *fmt, ...)

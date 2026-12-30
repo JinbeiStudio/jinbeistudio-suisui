@@ -29,6 +29,8 @@ int suisui_pack(struct suisui_engine *e, const struct suisui_frame *f, unsigned 
         c->out = out;
         c->hold = f->overlay_hold;
         c->gui_nits = f->gui_nits;
+        c->panes = f->glass ? f->glass_count : 0;
+        c->pane_x = c->panes ? f->glass[0].x : 0;
         memcpy(c->dirty, f->overlay_dirty, sizeof(c->dirty));
         if (f->overlay) memcpy(c->probe, f->overlay + (size_t)probe_y * f->overlay_stride + (size_t)probe_x * 4, 4);
     }

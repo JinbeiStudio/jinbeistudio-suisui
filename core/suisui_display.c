@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOKitLib.h>
@@ -236,6 +237,16 @@ static void start_cover(struct suisui_display *d)
     }
 }
 
+/* The cover leaves with the picture: left alone it would hide the player and the desktop behind black. */
+static void stop_cover(struct suisui_display *d)
+{
+    if (d->cover > 0) {
+        kill(d->cover, SIGTERM);
+        waitpid(d->cover, NULL, 0);
+    }
+    d->cover = 0;
+}
+
 /* The expected refresh period, measured once frames show (lock held). */
 static uint64_t period(const struct suisui_display *d)
 {
@@ -380,8 +391,10 @@ static void *present_loop(void *arg)
              * the glass, so nothing moves on, and a few in a row end the session instead of one swap a second. */
             say(d, SUISUI_LOG_WARN, "swap not shown (0x%x)", shown);
             bool dead = ++lost >= 3;
-            if (dead)
+            if (dead) {
                 say(d, SUISUI_LOG_ERROR, "the display stopped showing frames (TV off, unplugged or mode changed)");
+                stop_cover(d);
+            }
             pthread_mutex_lock(&d->lock);
             d->in_flight = false;
             if (dead) {
@@ -571,8 +584,7 @@ void suisui_display_close(struct suisui_display *d)
         pthread_join(d->presenter, NULL);
     }
     if (d->awake) IOPMAssertionRelease(d->awake);
-    if (d->cover > 0)
-        kill(d->cover, SIGTERM);
+    stop_cover(d);
     hide_cursor(d, false);
     for (int i = 0; i < SLOTS; i++)
         if (d->ring[i]) {

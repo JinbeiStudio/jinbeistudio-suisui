@@ -5,7 +5,7 @@
 #include "suisui_overlay.h"
 
 enum { W = SUISUI_TUNNEL_W, H = SUISUI_TUNNEL_H };
-struct suisui_overlay { uint8_t *px; uint64_t gen; int rect[4]; int visible; };
+struct suisui_overlay { uint8_t *px; uint64_t gen; int rect[4]; int visible; float pane_x; };
 static struct suisui_overlay *the;
 
 struct suisui_overlay *suisui_overlay_start(void (*log)(void *, int, const char *), void *log_ctx)
@@ -25,6 +25,12 @@ void suisui_overlay_changed(struct suisui_overlay *o, uint64_t since, int rect[4
     if (since + 1 == o->gen) memcpy(rect, o->rect, sizeof(o->rect));
     else { rect[0] = rect[1] = 0; rect[2] = W; rect[3] = H; }
 }
+int suisui_overlay_glass(struct suisui_overlay *o, struct suisui_glass out[SUISUI_MAX_GLASS])
+{
+    if (o->pane_x <= 0) return 0;
+    out[0] = (struct suisui_glass){.x = o->pane_x, .w = 100, .h = 100, .blur = 48, .saturation = 1, .opacity = 1};
+    return 1;
+}
 void suisui_overlay_unlock(struct suisui_overlay *o) {}
 void suisui_overlay_stop(struct suisui_overlay *o) { free(o->px); free(o); the = NULL; }
 
@@ -37,3 +43,5 @@ void fake_overlay_paint(int x0, int y0, int x1, int y1, const uint8_t bgra[4])
     the->visible = 1;
     the->gen++;
 }
+/* Test hook: a pane of glass there from the next painting on (0 = none). */
+void fake_overlay_glass(float x) { the->pane_x = x; }

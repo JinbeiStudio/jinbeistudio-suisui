@@ -37,12 +37,14 @@ hands it to the Mac's display controller without going through macOS's composito
 | 24 fps on a 60 Hz screen | Regular 3:2 rhythm | end-to-end |
 | Hardware decoding (VideoToolbox) | Same frames as software decoding, about 5× less CPU | end-to-end, byte for byte |
 | Sound passed through (TrueHD/Atmos, E-AC-3) | Video stays in sync | end-to-end (sync only: no receiver in the tests) |
+| Dolby Vision and Dolby sound together | The TV's sound format is set before its picture mode, so it switches once | simulated Mac and TV |
 
 ## Player features
 
 | | Support | Verified by |
 | --- | --- | --- |
 | Subtitles and on-screen messages | Drawn into the film, in its own colour coding, as CB1 does for Kodi | end-to-end |
+| Blu-ray picture subtitles | HDR discs' at their own brightness, SDR ones as white as the controls | end-to-end |
 | Pause | A paused picture follows new subtitles, messages and controls | end-to-end, unit tests |
 | Any FFmpeg | A player can keep its own: the engine carries CB1's and reads each frame's raw Dolby Vision data (HEVC; AV1 still needs CB1's) | end-to-end, byte for byte against Homebrew's FFmpeg, profile 7 FEL included (local film) |
 | Seek, dropped frames | The picture on screen is never overwritten | unit tests |
@@ -53,7 +55,7 @@ hands it to the Mac's display controller without going through macOS's composito
 | MacBook and Mac mini | The TV is found on either, gets one intact frame per refresh, and stays on during the film | simulated MacBook Air M1 and Mac mini M4 with an LG C4 (`tests/run.sh sim`) |
 | Apps on AIOStreams' Mac libraries | A film plays TV-led on their own libraries plus Suisui's package, and the TV gets its mode back, also when the app is killed | the package (`players/mpv/aiostreams/`) on the simulated LG C4 (`tests/run.sh recipe`) |
 | Mouse pointer | Drawn by the engine at the last moment before each frame, as Kodi draws its own: about one frame behind the mouse, moving at the film's rate | unit and engine tests |
-| An app's own controls (web page) | Drawn over the film, only when they change | overlay tests |
+| An app's own controls (web page) | Drawn over the film, only when they change, with their animations; frosted glass (CSS `backdrop-filter`) blurs the film behind it | overlay, session and engine tests |
 
 ## Engines, players and overlays
 
@@ -71,7 +73,7 @@ and an optional **overlay** plug-in draws an app's own interface over the film. 
 
 | Overlay | Status | Notes |
 | --- | --- | --- |
-| WebKit (`overlays/webkit/`) | Supported | For apps whose controls are a web page in the same process as the player |
+| WebKit (`overlays/webkit/`) | Supported | For apps whose controls are a web page (`WKWebView`) in the same process as the player; not Electron, native controls or a separate app |
 
 ## What you need
 

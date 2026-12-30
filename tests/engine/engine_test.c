@@ -447,6 +447,63 @@ static void test_pointer_is_drawn_in_place(void)
     av_free(m);
 }
 
+// Luma steps between neighbours over a box: how much detail the picture keeps there.
+static double detail(const uint8_t *px, int x0, int y0, int x1, int y1)
+{
+    double sum = 0;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            const uint8_t *p = px + ((size_t)y * TW + x) * 4;
+            sum += abs((int)(p[1] << 4 | (p[0] & 15)) - (int)(p[5] << 4 | (p[4] & 15)));
+        }
+    return sum / ((double)(x1 - x0) * (y1 - y0));
+}
+
+// Glass blurs the film inside its rounded corners and nowhere else; faded out, or without an overlay, it does nothing.
+static void test_glass_blurs_the_film_under_it(void)
+{
+    enum { X = 800, Y = 600, W = 1200, H = 700, R = 100 };
+    size_t bytes;
+    AVDOVIMetadata *m = metadata(0, &bytes);
+    struct picture bl = picture(TW, TH, -1);
+    for (int y = 0; y < TH; y++)
+        for (int x = 0; x < TW; x++) bl.y[(size_t)y * TW + x] = x & 8 ? 640 : 300;   // stripes, 16 pixels apart
+    uint8_t *clear = calloc((size_t)TW * TH, 4), *plain = malloc((size_t)TW * TH * 4);
+    struct suisui_frame f = frame(bl, m, bytes, 0);
+    f.overlay = clear; f.overlay_stride = (size_t)TW * 4; f.overlay_changed = 1;
+    fresh_engine();
+    assert(packs(&f, NULL) == 0);
+    memcpy(plain, out, (size_t)TW * TH * 4);
+    struct suisui_glass g[2] = {{.x = X, .y = Y, .w = W, .h = H, .radius = R, .blur = 48, .saturation = 1.8f, .opacity = 1},
+                                {.x = -50, .y = TH - 20, .w = 90, .h = 400, .blur = 48, .saturation = 1, .opacity = 1}};
+    f.glass = g; f.glass_count = 2;
+    double t = now_ms();
+    assert(packs(&f, NULL) == 0);
+    t = now_ms() - t;
+    double before = detail(plain, X + 200, Y + 200, X + W - 200, Y + H - 200);
+    double after = detail(out, X + 200, Y + 200, X + W - 200, Y + H - 200);
+    printf("  detail under glass %.1f, was %.1f (%.1f ms)\n", after, before, t);
+    assert(before > 20 && after < before / 20);
+    for (int y = 64; y < TH - 20; y++) {
+        const uint8_t *a = plain + (size_t)y * TW * 4, *b = out + (size_t)y * TW * 4;
+        bool in = y >= Y - 1 && y <= Y + H;
+        assert(!memcmp(a, b, (size_t)(in ? X - 2 : TW) * 4));
+        if (in) assert(!memcmp(a + (size_t)(X + W + 2) * 4, b + (size_t)(X + W + 2) * 4, (size_t)(TW - X - W - 2) * 4));
+    }
+    // The corner itself is outside the rounding.
+    assert(!memcmp(plain + ((size_t)(Y + 4) * TW + X + 4) * 4, out + ((size_t)(Y + 4) * TW + X + 4) * 4, 16));
+    g[0].opacity = 0; f.glass_count = 1;
+    assert(packs(&f, NULL) == 0);
+    assert(!memcmp(plain + (size_t)64 * TW * 4, out + (size_t)64 * TW * 4, (size_t)(TH - 64) * TW * 4));
+    g[0].opacity = 1; f.glass_count = -3;
+    assert(packs(&f, NULL) == 0);
+    assert(!memcmp(plain + (size_t)64 * TW * 4, out + (size_t)64 * TW * 4, (size_t)(TH - 64) * TW * 4));
+    free(plain);
+    free(clear);
+    free_picture(bl);
+    av_free(m);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 3 || argc == 4);
@@ -480,6 +537,7 @@ int main(int argc, char **argv)
     test_refuses_bad_input();
     test_overlay_upload_in_part_or_whole();
     test_pointer_is_drawn_in_place();
+    test_glass_blurs_the_film_under_it();
     // Every shader compiled so far was written at once, each to its own file.
     char dir[300];
     snprintf(dir, sizeof(dir), "%s/Library/Caches/Suisui/cb1-shaders", home);

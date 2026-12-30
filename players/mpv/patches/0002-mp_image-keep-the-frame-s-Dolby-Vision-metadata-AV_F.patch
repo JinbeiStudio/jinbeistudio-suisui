@@ -1,4 +1,4 @@
-From b89bc1ead70bdd0ef660b7d7cd99dcc372da1dc4 Mon Sep 17 00:00:00 2001
+From e426295323b28bd727883f2e83fc5d2a46dd8871 Mon Sep 17 00:00:00 2001
 From: JinbeiStudio <62211509+JinbeiStudio@users.noreply.github.com>
 Date: Fri, 11 Dec 2026 15:02:17 +0100
 Subject: [PATCH 2/3] mp_image: keep the frame's Dolby Vision metadata

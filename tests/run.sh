@@ -54,6 +54,7 @@ for g in $groups; do
       check edid-dv $out/edid_dv_test
       build clang $CFLAGS $SAN -I$root/core -o $out/mode_pick_test unit/mode_pick_test.c
       check mode-pick $out/mode_pick_test
+      check older-macos unit/older_macos.sh $root/build/libsuisui.dylib
       ;;
     engine)
       P=$root/engines/cb1/prefix

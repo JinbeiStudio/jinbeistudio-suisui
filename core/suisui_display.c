@@ -25,16 +25,18 @@
 #include <IOSurface/IOSurface.h>
 
 typedef void *IOMFBRef;
-extern IOReturn IOMobileFramebufferOpen(io_service_t, task_port_t, uint32_t, IOMFBRef *);
-extern IOReturn IOMobileFramebufferGetMainDisplay(IOMFBRef *);
-extern IOReturn IOMobileFramebufferGetDisplaySize(IOMFBRef, CGSize *);
-extern IOReturn IOMobileFramebufferSwapBegin(IOMFBRef, int *);
-extern IOReturn IOMobileFramebufferSwapSetLayer(IOMFBRef, uint32_t, IOSurfaceRef, CGRect, CGRect, uint32_t);
-extern IOReturn IOMobileFramebufferSwapEnd(IOMFBRef);
-extern IOReturn IOMobileFramebufferSwapWait(IOMFBRef, int, int);
-extern IOReturn IOMobileFramebufferSwapSetEventWait(IOMFBRef, uint32_t, void *, uint64_t);
+/* Private functions a macOS may lack: weak, so that a player still starts there, without this output. */
+#define MAY_LACK extern __attribute__((weak_import))
+MAY_LACK IOReturn IOMobileFramebufferOpen(io_service_t, task_port_t, uint32_t, IOMFBRef *);
+MAY_LACK IOReturn IOMobileFramebufferGetMainDisplay(IOMFBRef *);
+MAY_LACK IOReturn IOMobileFramebufferGetDisplaySize(IOMFBRef, CGSize *);
+MAY_LACK IOReturn IOMobileFramebufferSwapBegin(IOMFBRef, int *);
+MAY_LACK IOReturn IOMobileFramebufferSwapSetLayer(IOMFBRef, uint32_t, IOSurfaceRef, CGRect, CGRect, uint32_t);
+MAY_LACK IOReturn IOMobileFramebufferSwapEnd(IOMFBRef);
+MAY_LACK IOReturn IOMobileFramebufferSwapWait(IOMFBRef, int, int);
+MAY_LACK IOReturn IOMobileFramebufferSwapSetEventWait(IOMFBRef, uint32_t, void *, uint64_t);
 /* Swap timestamps: kinds 1-7, values in mach host time. QuartzCore sets kind 1 = target presentation time. */
-extern IOReturn IOMobileFramebufferSwapSetTimestamps(IOMFBRef, const uint32_t *, const uint64_t *, uint32_t);
+MAY_LACK IOReturn IOMobileFramebufferSwapSetTimestamps(IOMFBRef, const uint32_t *, const uint64_t *, uint32_t);
 
 extern char **environ;
 
@@ -69,8 +71,8 @@ struct suisui_display {
 };
 
 /* CoreGraphics' own switch letting a process hide the pointer while it isn't frontmost (the cover is in front). */
-extern int _CGSDefaultConnection(void);
-extern CGError CGSSetConnectionProperty(int, int, CFStringRef, CFTypeRef);
+MAY_LACK int _CGSDefaultConnection(void);
+MAY_LACK CGError CGSSetConnectionProperty(int, int, CFStringRef, CFTypeRef);
 
 /* macOS's own pointer on the TV makes WindowServer swap frames without Dolby Vision in, and the TV drops out of it for
  * a moment: hidden for the session. Players that want a pointer draw it into their overlay. */
@@ -142,7 +144,7 @@ enum { MAX_CONTROLLERS = 16 };
 static int add_controllers(const char *driver, io_service_t *svc, struct suisui_controller *c, int n)
 {
     io_iterator_t it;
-    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(driver), &it))
+    if (IOServiceGetMatchingServices(MACH_PORT_NULL /* the default port, under a name macOS 11 has */, IOServiceMatching(driver), &it))
         return n;
     io_service_t s;
     while ((s = IOIteratorNext(it))) {
@@ -415,6 +417,14 @@ static void *present_loop(void *arg)
     return NULL;
 }
 
+static bool has_chip_functions(void)
+{
+    return &IOMobileFramebufferOpen && &IOMobileFramebufferGetMainDisplay && &IOMobileFramebufferGetDisplaySize &&
+           &IOMobileFramebufferSwapBegin && &IOMobileFramebufferSwapSetLayer && &IOMobileFramebufferSwapEnd &&
+           &IOMobileFramebufferSwapWait && &IOMobileFramebufferSwapSetEventWait &&
+           &IOMobileFramebufferSwapSetTimestamps && &_CGSDefaultConnection && &CGSSetConnectionProperty;
+}
+
 struct suisui_display *suisui_display_open(const struct suisui_display_opts *opts, const char **error)
 {
     struct suisui_display *d = calloc(1, sizeof(*d));
@@ -426,6 +436,13 @@ struct suisui_display *suisui_display_open(const struct suisui_display_opts *opt
     pthread_mutex_init(&d->lock, NULL);
     pthread_cond_init(&d->cond, NULL);
     d->dst = CGRectMake(0, 0, TW, TH);
+    if (!d->o.headless && !has_chip_functions()) {
+        if (error) *error = "this macOS lacks the display functions Suisui needs";
+        pthread_cond_destroy(&d->cond);
+        pthread_mutex_destroy(&d->lock);
+        free(d);
+        return NULL;
+    }
     if (!d->o.headless) {
         /* Screens already asleep are woken: a TV that is off shows nothing and takes no mode. */
         IOPMAssertionID woken;

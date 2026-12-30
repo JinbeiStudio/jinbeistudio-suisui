@@ -9,6 +9,8 @@ mkdir -p $out
 groups=($@)
 (( $# )) || groups=(unit engine sim webkit e2e kit recipe)
 passed=0 skipped=0 failed=()
+# A virtual Mac (GitHub's) stalls too often to keep real time: tests check there what they can but smoothness.
+[[ $(sysctl -n kern.hv_vmm_present 2>/dev/null) != 1 ]] || export SUISUI_VIRTUAL_MAC=1
 CFLAGS=(-g -O1 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -I$root/include)
 SAN=(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
 

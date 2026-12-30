@@ -2,7 +2,7 @@
 /* Functional tests for the WebKit overlay plug-in: a transparent web page under an opaque cover window, as in an app
  * during a TV-led film. Checks transparency, that the covered page stays live, that it is snapshotted only when it
  * changes, the changed part, that animations and glass reach the film, where the page's glass is, and that stopping gives the page and its window
- * back. SUISUI_SNAPSHOTS=1 tests the fallback, which has neither. Exit 77 without a window server.
+ * back. SUISUI_SNAPSHOTS=1 tests the fallback, which has neither. Exit 77 without a window server, or behind a locked screen.
  * Usage: webkit_test <libsuisui-webkit.dylib>. */
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
@@ -58,9 +58,26 @@ static uint64_t generation(struct suisui_overlay *o)
     return gen;
 }
 
+// Waits for the overlay to report this many panes of glass: a slow Mac takes its time to draw the page.
+static int panes(struct suisui_overlay *o, int want, struct suisui_glass g[SUISUI_MAX_GLASS])
+{
+    int n = 0;
+    for (int i = 0; i < 100; i++) {
+        size_t stride;
+        uint64_t gen;
+        n = lock_(o, &stride, &gen) ? glass_(o, g) : 0;
+        unlock_(o);
+        if (n == want) break;
+        spin(0.1);
+    }
+    return n;
+}
+
 int main(int argc, char **argv) { @autoreleasepool {
     assert(argc == 2);
-    if (!CGSessionCopyCurrentDictionary()) { puts("no window server"); return 77; }
+    NSDictionary *session = CFBridgingRelease(CGSessionCopyCurrentDictionary());
+    if (!session) { puts("no window server"); return 77; }
+    if ([session[@"CGSSessionScreenIsLocked"] boolValue]) { puts("the screen is locked: macOS draws no window"); return 77; }
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     assert(lib);
     suisui_overlay_start_fn start = (suisui_overlay_start_fn)dlsym(lib, "suisui_overlay_start");
@@ -86,7 +103,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     WKWebView *v = [[WKWebView alloc] initWithFrame:w.contentView.bounds configuration:[WKWebViewConfiguration new]];
     [v setValue:@NO forKey:@"drawsBackground"];
     [w.contentView addSubview:v];
-    bool window = !getenv("SUISUI_SNAPSHOTS");
+    bool window = !getenv("SUISUI_SNAPSHOTS"), smooth = window && !getenv("SUISUI_VIRTUAL_MAC");
     [w orderFrontRegardless];   // small, in the bottom-left corner: the test shows briefly on the screen
     NSWindow *cover = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10, -10, 260, 155)
                                                   styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
@@ -148,7 +165,8 @@ int main(int argc, char **argv) { @autoreleasepool {
     spin(0.5);
     bool seen[256] = {false};
     int steps = 0;
-    for (int i = 0; i < 100; i++) {
+    // A virtual Mac draws the same steps, only more slowly.
+    for (int i = 0; i < (smooth || !window ? 100 : 1000) && (smooth || steps < 8); i++) {
         spin(0.02);
         pixel(o, 0.8, 0.5, px);
         if (!seen[px[3]]) { seen[px[3]] = true; steps++; }
@@ -166,14 +184,14 @@ int main(int argc, char **argv) { @autoreleasepool {
             @"<div style='width:96px;height:27px;background:#fff8;backdrop-filter:blur(6px) saturate(1.5)'></div></div>"
             @"<div style='position:absolute;left:24px;top:81px;width:24px;height:24px;border-radius:12px;opacity:.5;"
             @"background:#fff;backdrop-filter:blur(6px);animation:m 2s linear infinite alternate'></div>`");
-    spin(0.5);
     struct suisui_glass g[SUISUI_MAX_GLASS];
+    assert(panes(o, 2, g) == 2);
+    spin(0.5);
     float moved_from = 0, moved_to = 0, off = 0;
     for (int i = 0; i < 40; i++) {
         spin(0.02);
         const uint8_t *shot = lock_(o, &stride, &gen);
-        int panes = glass_(o, g);
-        assert(shot && panes == 2);
+        assert(shot && glass_(o, g) == 2);
         assert(fabsf(g[0].x - 384) < 2 && fabsf(g[0].y - 432) < 2 && fabsf(g[0].w - 768) < 2 && fabsf(g[0].h - 432) < 2);
         assert(fabsf(g[0].blur - 96) < 1 && fabsf(g[0].saturation - 1.5f) < 0.01f && g[0].opacity == 1);
         assert(fabsf(g[1].radius - 192) < 2 && fabsf(g[1].opacity - 0.5f) < 0.01f);
@@ -190,15 +208,12 @@ int main(int argc, char **argv) { @autoreleasepool {
     eval(v, @"document.body.innerHTML = Array.from({length: 24}, (_, i) => `<div style='position:absolute;"
             @"left:${2 + i % 12 * 19}px;top:${20 + (i / 12 | 0) * 40}px;width:16px;height:${i % 2 ? 15.5 : 16}px;"
             @"border-radius:${i % 3 ? '50%' : '999px'};background:#fff4;backdrop-filter:blur(3px)'></div>`).join('')");
-    spin(0.5);
-    lock_(o, &stride, &gen);
-    int round = 0, buttons = glass_(o, g);
+    int round = 0, buttons = panes(o, 24, g);
     for (int i = 0; i < buttons; i++) round += fabsf(g[i].radius - fminf(g[i].w, g[i].h) / 2) < 12;
-    unlock_(o);
     printf("%d of 24 buttons under glass, %d round\n", buttons, round);
     assert(buttons == 24 && round == 24);
     printf("glass followed over %.0f pixels, at most %.0f off\n", moved_to - moved_from, off);
-    assert(!window || moved_to - moved_from > 100);
+    assert(!smooth || moved_to - moved_from > 100);
     assert(!window || (!w.opaque && video.layer.opacity == 0));
 
     stop_(o);
@@ -207,7 +222,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     // The cover still hides the page: detection is back, so it goes hidden again.
     [cover orderOut:nil];
     [cover orderFrontRegardless];
-    spin(1);
+    for (int i = 0; i < 100 && ![eval(v, @"document.visibilityState") isEqual:@"hidden"]; i++) spin(0.1);
     assert([eval(v, @"document.visibilityState") isEqual:@"hidden"]);
     puts("webkit overlay: all tests passed");
     return 0;

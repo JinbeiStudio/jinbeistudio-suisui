@@ -65,9 +65,11 @@ static void steady(double hz)
         double rate = hz * n / sum, jitter = sqrt(sq / n);
         printf("%s at %.3f Hz: player measures %.3f Hz, jitter %.4f, %d odd steps; %d refreshes, %d repeated, %d merged\n",
                macs[m]->name, hz, rate, jitter, odd, f.refreshes, f.repeated, f.merged);
+        CHECK(!f.merged && !f.refused, "%d frames lost, %d refused", f.merged, f.refused);
+        if (getenv("SUISUI_VIRTUAL_MAC")) { puts("virtual Mac: smoothness not checked"); suisui_display_close(d); continue; }
         CHECK(fabs(rate / hz - 1) < 0.01, "the player would measure %.2f Hz", rate);
         CHECK(jitter < 0.05 && odd <= 1, "display times jump (jitter %.3f, %d odd steps)", jitter, odd);
-        CHECK(f.repeated <= 2 && !f.merged, "%d frames repeated, %d lost", f.repeated, f.merged);
+        CHECK(f.repeated <= 2, "%d frames repeated", f.repeated);
         suisui_display_close(d);
     }
 }

@@ -141,8 +141,10 @@ IOReturn IOMobileFramebufferOpen(io_service_t s, task_port_t t, uint32_t type, I
 IOReturn IOMobileFramebufferGetMainDisplay(IOMFBRef *fb) { *fb = NULL; return (IOReturn)REFUSED; }
 IOReturn IOMobileFramebufferGetDisplaySize(IOMFBRef fb, CGSize *s) { *s = CGSizeMake(3840, 2160); return 0; }
 
+void (*sim_each_swap)(struct sim_link *link);
 IOReturn IOMobileFramebufferSwapBegin(IOMFBRef fb, int *token)
 {
+    if (sim_each_swap) sim_each_swap(&S.link);
     pthread_mutex_lock(&S.lock);
     *token = ++S.token;
     S.open_swap = true;

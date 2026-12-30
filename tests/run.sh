@@ -1,13 +1,13 @@
 #!/bin/zsh
-# Runs Suisui's tests: ./run.sh [unit] [engine] [sim] [webkit] [e2e] [kit] (all by default). Each test is a program: exit 0 = passed,
-# 77 = skipped (what it needs isn't here: a GPU, a window server, a sample), anything else = failed. Unit tests are built
+# Runs Suisui's tests: ./run.sh [unit] [engine] [sim] [webkit] [e2e] [kit] [recipe] (all by default). Each test is a program:
+# exit 0 = passed, 77 = skipped (what it needs isn't here: a GPU, a window server, a sample), anything else = failed. Unit tests are built
 # with the address and undefined-behaviour sanitizers. None of this replaces a test on a real TV (docs/tv-checklist.md).
 set -uo pipefail
 cd ${0:A:h}
 root=${PWD:h} out=$root/build/test
 mkdir -p $out
 groups=($@)
-(( $# )) || groups=(unit engine sim webkit e2e kit)
+(( $# )) || groups=(unit engine sim webkit e2e kit recipe)
 passed=0 skipped=0 failed=()
 CFLAGS=(-g -O1 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -I$root/include)
 SAN=(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
@@ -126,6 +126,13 @@ for g in $groups; do
       kits=(${SUISUI_KIT:-$root/dist/suisui-libmpv-*-macos-arm64(N/)})
       (( ${#kits} )) || { echo "  skip  kit (none packaged)"; skipped=$((skipped + 1)); continue; }
       for k in $kits; do check kit-${${k:t}#suisui-libmpv-} e2e/kit.sh $k $PWD/clips/out/p81-2160.mkv; done
+      ;;
+    recipe)
+      if ! engine_runs; then echo "  skip  recipe ($(cat $out/engine-probe.log | tail -1))"; skipped=$((skipped + 1)); continue; fi
+      # The AIOStreams recipe's latest package (players/mpv/aiostreams/package.sh), then an app built with it: SUISUI_APP.
+      packages=($root/dist/suisui-addon-aiostreams-*-macos-arm64(N/om))
+      check recipe-aiostreams e2e/recipe.sh ${packages[1]:-none} $PWD/clips/out/p81-2160.mkv
+      [[ -z ${SUISUI_APP:-} ]] || check recipe-app e2e/app.sh $SUISUI_APP $PWD/clips/out/p81-2160.mkv
       ;;
     *) echo "  (unknown group: $g)" ;;
   esac

@@ -43,6 +43,9 @@ struct sim_figures sim_read(void);
 /* Called with each frame as it reaches the glass (its pixels, 3840x2160x4). */
 void sim_on_glass(void (*fn)(void *ctx, const uint8_t *px, size_t stride), void *ctx);
 
+/* Called before each swap, when set: the TV's mode may have changed since the last one. */
+extern void (*sim_each_swap)(struct sim_link *link);
+
 struct sim_tv_frame {
     int packets;                        /* metadata packets whose checksum is right */
     int bad;                            /* copies whose checksum is wrong */

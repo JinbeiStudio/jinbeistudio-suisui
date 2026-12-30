@@ -1,14 +1,14 @@
 #!/bin/zsh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Packages Suisui as an add-on to AIOStreams' own Mac libraries (github.com/AIOStreams/libs): Suisui's files and one
-# replacement libmpv.2.dylib, their mpv with patches/ added. Their FFmpeg and the rest of their package stay as they are.
-# Their build makes it, at the release pinned in aiostreams.pin (third line), so its libass and libplacebo are theirs.
-# Run after ../../build.sh. Needs Homebrew's rust cargo-c cmake autoconf automake libtool pkgconf meson ninja nasm
-# gnu-sed coreutils. Output: ../../dist/suisui-addon-aiostreams-<release>-<version>-macos-arm64.zip
+# replacement libmpv.2.dylib, their mpv with ../patches added. Their FFmpeg and the rest of their package stay as they
+# are. Their build makes it, at the release pinned in ../aiostreams.pin (third line), with recipes/suisui.sh added to
+# their recipes. Needs Homebrew's rust cargo-c cmake autoconf automake libtool pkgconf meson ninja nasm gnu-sed coreutils.
+# Output: ../../../dist/suisui-addon-aiostreams-<release>-<version>-macos-arm64.zip
 set -euo pipefail
 cd ${0:A:h}
-here=$PWD root=${PWD:h:h}
-release=$(sed -n 3p aiostreams.pin) 
+here=$PWD root=${PWD:h:h:h}
+release=$(sed -n 3p ../aiostreams.pin)
 # Built outside the repo: their FFmpeg's configure fails on a path with an accent.
 libs=${AIOSTREAMS_LIBS:-$HOME/Library/Caches/suisui/aiostreams-libs}
 version=${SUISUI_VERSION:-$(git -C $root describe --tags --always --dirty)}
@@ -18,19 +18,28 @@ if [[ ! -d $libs ]]; then
 fi
 [[ $(git -C $libs describe --tags --always) == $release ]] || { echo "$libs isn't at $release: remove it"; exit 1; }
 
+# Their recipes with ours, wired as it would be in their repo.
+git -C $libs checkout -q recipes scripts sources.sh
+cp recipes/suisui.sh $libs/recipes/
+echo 'v_suisui=local' >> $libs/sources.sh
+python3 -I - $libs <<'PY'
+import sys
+def wire(path, at, new):
+    s = open(path).read()
+    assert s.count(at) == 1, f'{path} changed: update package.sh'
+    open(path, 'w').write(s.replace(at, new))
+libs = sys.argv[1]
+wire(libs + '/scripts/macos.sh', 'dep_mpv=(ffmpeg ', 'dep_mpv=(suisui ffmpeg ')
+wire(libs + '/recipes/mpv.sh', '\tmacos)\n\t\targs=(\n', '\tmacos)\n\t\targs=(\n\t\t\t"-Dsuisui-dir=$root/deps/suisui"\n')
+PY
+# Suisui's source is this checkout (links only, so removing the folder removes nothing of ours), always built again.
+rm -rf $libs/deps/suisui $libs/prefix/macos-arm64/.built/suisui; mkdir -p $libs/deps/suisui $root/build
+for f in build build.sh include players; do ln -s $root/$f $libs/deps/suisui/$f; done
+echo 'v_suisui=local' > $libs/deps/suisui/.source
 # Their mpv with our patches: their fetch leaves a source alone while its pin is the same.
 rm -rf $libs/deps/mpv
 bash -e -c 'root=$1; . $root/scripts/common.sh; . $root/scripts/fetch.sh; fetch mpv' _ $libs
-for p in $here/patches/*.patch; do patch -s -p1 -d $libs/deps/mpv < $p; done
-git -C $libs checkout -q recipes/mpv.sh
-python3 -I - $libs/recipes/mpv.sh $root <<'PY'
-import sys
-path, root = sys.argv[1:]
-s = open(path).read()
-at = '\tmacos)\n\t\targs=(\n'
-assert s.count(at) == 1, 'their mpv recipe changed: update addon.sh'
-open(path, 'w').write(s.replace(at, at + f'\t\t\t"-Dsuisui-dir={root}"\n'))
-PY
+for p in $here/../patches/*.patch; do patch -s -p1 -d $libs/deps/mpv < $p; done
 $libs/build.sh macos arm64 mpv
 
 name=suisui-addon-aiostreams-$release-$version-macos-arm64
@@ -46,9 +55,9 @@ done
 otool -l $mpv | sed -En 's#^ *path (.*) \(offset.*#\1#p' | while read -r r; do install_name_tool -delete_rpath $r $mpv 2>/dev/null; done
 install_name_tool -add_rpath @loader_path $mpv 2>/dev/null
 strip -x $mpv 2>/dev/null; codesign -f -s - $mpv 2>/dev/null
-python3 -I $root/tools/bundle.py $out/lib $root/build/libsuisui.dylib $root/build/libsuisui-cb1.dylib \
-  $root/build/libsuisui-webkit.dylib $root/build/suisui-cover $root/build/suisui-mode
-cp suisui.lua $out/
+made=$libs/prefix/macos-arm64/lib
+python3 -I $root/tools/bundle.py $out/lib $made/libsuisui{,-cb1,-webkit}.dylib $made/suisui-{cover,mode}
+cp $made/suisui.lua $out/
 cp $root/LICENSE $out/licences/Suisui-GPL-2.0.txt
 cp $root/engines/cb1/CB1/LICENSE $out/licences/CB1-LICENSE.txt
 echo $release > $out/AIOSTREAMS_LIBS     # the only release this libmpv goes with

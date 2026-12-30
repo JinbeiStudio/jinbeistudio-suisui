@@ -51,6 +51,7 @@ hands it to the Mac's display controller without going through macOS's composito
 | Low-latency Dolby Vision | For TVs and projectors without TV-led (or `output=lldv`): mpv maps the film to the TV's own target, read from its EDID, with `bt.2390` | end-to-end (stand-in switcher), unit tests (EDID) |
 | Lip sync | The player knows when each frame reaches the screen | unit and end-to-end tests |
 | MacBook and Mac mini | The TV is found on either, gets one intact frame per refresh, and stays on during the film | simulated MacBook Air M1 and Mac mini M4 with an LG C4 (`tests/run.sh sim`) |
+| Apps on AIOStreams' Mac libraries | A film plays TV-led on their own libraries plus Suisui's package, and the TV gets its mode back, also when the app is killed | the package (`players/mpv/aiostreams/`) on the simulated LG C4 (`tests/run.sh recipe`) |
 | Mouse pointer | Drawn by the engine at the last moment before each frame, as Kodi draws its own: about one frame behind the mouse, moving at the film's rate | unit and engine tests |
 | An app's own controls (web page) | Drawn over the film, only when they change | overlay tests |
 

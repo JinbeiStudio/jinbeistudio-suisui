@@ -9,7 +9,11 @@ Guidance for Claude Code (and people) working on Suisui. What it is and how it w
 - Build everything: `./build.sh` (CB1's FFmpeg and libplacebo once, then core, the CB1 engine and the WebKit overlay,
   into `build/`). Parts alone: `core/build.sh`, `engines/cb1/build.sh`, `overlays/webkit/build.sh`.
 - mpv: `players/mpv/build.sh` (player) or `--libmpv` (for apps); `MPV_REPO`/`MPV_REF` pick another mpv.
-- Tests: `tests/run.sh [unit] [engine] [sim] [webkit] [e2e]`; quality: `tests/quality.sh`. Both run in CI
+- AIOStreams' Mac libraries with Suisui: `players/mpv/aiostreams/package.sh`; `recipes/suisui.sh` there is written as a
+  recipe of their `libs` repo, to be added to it unchanged.
+- `tests/run.sh recipe` plays that package on the simulated LG C4; `SUISUI_APP=<app>` adds a whole app built with it (a
+  copy with its own home folder; opens a window for about 15 s).
+- Tests: `tests/run.sh [unit] [engine] [sim] [webkit] [e2e] [recipe]`; quality: `tests/quality.sh`. Both run in CI
   (`.github/workflows/ci.yml`). Run both before committing.
 - `sim` runs the real display code and mode switcher against a simulated Mac (MacBook Air M1, Mac mini M4) and LG C4
   (`tests/sim/`). A bug found on real hardware is first reproduced there, then fixed.

@@ -1,9 +1,9 @@
 # Releases on a version tag (v*): builds everything, runs every test, packages the libmpv kits (official mpv, and
-# AIOStreams' mpv for its app), plays each kit on a fresh machine that never built anything, writes the Homebrew formula
+# AIOStreams' mpv for its app) and the add-on to AIOStreams' own libraries (players/mpv/aiostreams/), plays each kit on a fresh machine that never built anything, writes the Homebrew formula
 # (tools/formula.py), builds it from source as a user would, makes its bottle (the prebuilt install, so users don't
 # compile) and checks the bottle installs and runs, then attaches kits, bottle and formula to a GitHub release. A kit
 # that couldn't be played there (no GPU on the machine) makes the release a draft, to be verified on a Mac with
-# `SUISUI_KIT=<unzipped kit> tests/run.sh kit` before publishing; publishing it puts the formula on main.
+# `SUISUI_KIT=<unzipped kit> tests/run.sh kit` and `SUISUI_ADDON=<unzipped add-on> tests/run.sh recipe` before publishing; publishing it puts the formula on main.
 name: Release
 on:
   push:
@@ -34,6 +34,11 @@ jobs:
             MPV_PIN=$base players/mpv/build.sh --libmpv
             SUISUI_VERSION=${GITHUB_REF_NAME} MPV_PIN=$base players/mpv/package.sh
           done
+      # The same tools as AIOStreams/libs installs for its own Mac build.
+      - name: Package the add-on to AIOStreams' libraries
+        run: |
+          brew install autoconf automake libtool nasm gnu-sed coreutils cargo-c
+          SUISUI_VERSION=${GITHUB_REF_NAME} players/mpv/aiostreams/package.sh
       - uses: actions/upload-artifact@v7
         with:
           name: kits
@@ -60,7 +65,7 @@ jobs:
           path: dist
       - id: kits
         run: |
-          cd dist && for z in *.zip; do ditto -x -k "$z" .; done && cd ..
+          cd dist && for z in suisui-libmpv-*.zip; do ditto -x -k "$z" .; done && cd ..
           tests/run.sh kit
           source build/test/summary
           echo "verified=$(( skipped == 0 ))" >> $GITHUB_OUTPUT

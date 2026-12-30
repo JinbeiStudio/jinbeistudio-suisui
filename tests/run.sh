@@ -129,8 +129,9 @@ for g in $groups; do
       ;;
     recipe)
       if ! engine_runs; then echo "  skip  recipe ($(cat $out/engine-probe.log | tail -1))"; skipped=$((skipped + 1)); continue; fi
-      # The AIOStreams recipe's latest package (players/mpv/aiostreams/package.sh), then an app built with it: SUISUI_APP.
-      packages=($root/dist/suisui-addon-aiostreams-*-macos-arm64(N/om))
+      # The AIOStreams recipe's latest package (players/mpv/aiostreams/package.sh) or SUISUI_ADDON, then an app built with
+      # it: SUISUI_APP.
+      packages=(${SUISUI_ADDON:-} $root/dist/suisui-addon-aiostreams-*-macos-arm64(N/om))
       check recipe-aiostreams e2e/recipe.sh ${packages[1]:-none} $PWD/clips/out/p81-2160.mkv
       [[ -z ${SUISUI_APP:-} ]] || check recipe-app e2e/app.sh $SUISUI_APP $PWD/clips/out/p81-2160.mkv
       ;;

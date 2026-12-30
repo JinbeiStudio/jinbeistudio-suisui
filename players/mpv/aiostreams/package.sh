@@ -75,5 +75,20 @@ otool -L $mpv | sed 1d | awk '{print $1}' | while read -r lib; do
 done
 # What their package already has stays theirs (MoltenVK).
 for f in $out/lib/*.dylib; do [[ ${f:t} == libmpv.2.dylib || ! -f $theirs/lib/${f:t} ]] || rm $f; done
+# Starts as an app starts it, over their package (needs no GPU): its output is there, and nothing it loads is missing.
+app=$(mktemp -d); trap 'rm -rf $app' EXIT
+cp $theirs/lib/*.dylib $app/; cp -f $out/lib/* $app/
+/usr/bin/python3 -I - $app/libmpv.2.dylib <<'PY'
+import ctypes, sys
+mpv = ctypes.CDLL(sys.argv[1])
+mpv.mpv_create.restype = ctypes.c_void_p
+mpv.mpv_set_option_string.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
+mpv.mpv_initialize.argtypes = mpv.mpv_terminate_destroy.argtypes = [ctypes.c_void_p]
+handle = mpv.mpv_create()
+assert handle and mpv.mpv_set_option_string(handle, b'dvtunnel-headless', b'yes') == 0, 'no Suisui output in libmpv'
+assert mpv.mpv_initialize(handle) == 0, 'mpv did not start'
+mpv.mpv_terminate_destroy(handle)
+ctypes.CDLL(sys.argv[1].replace('libmpv.2', 'libsuisui-cb1'))
+PY
 (cd $root/dist && ditto -c -k --keepParent $name $name.zip)
-echo "packaged $name.zip: $(ls $out/lib | wc -l | tr -d ' ') files, $(du -h $out.zip | cut -f1)"
+echo "packaged $name.zip: $(ls $out/lib | wc -l | tr -d ' ') files, $(du -h $out.zip | cut -f1), sha256 $(shasum -a 256 $out.zip | cut -d' ' -f1)"

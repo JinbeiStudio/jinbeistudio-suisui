@@ -90,6 +90,8 @@ brew install jinbeistudio/suisui/mpv-suisui   # the full name also tells Homebre
 
 For apps that embed mpv, each [release](https://github.com/JinbeiStudio/jinbeistudio-suisui/releases) has a libmpv kit: libmpv with
 Suisui and every library it needs, in one folder, played through by the release tests before publishing.
+Apps on [AIOStreams' Mac libraries](https://github.com/AIOStreams/libs) can keep those and lay the smaller add-on over them: Suisui's
+files and one libmpv, for the exact release of theirs named in its `AIOSTREAMS_LIBS`.
 
 ## Build
 

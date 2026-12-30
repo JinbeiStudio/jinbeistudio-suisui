@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Runs Suisui's tests: ./run.sh [unit] [engine] [webkit] [e2e] [kit] (all by default). Each test is a program: exit 0 = passed,
+# Runs Suisui's tests: ./run.sh [unit] [engine] [sim] [webkit] [e2e] [kit] (all by default). Each test is a program: exit 0 = passed,
 # 77 = skipped (what it needs isn't here: a GPU, a window server, a sample), anything else = failed. Unit tests are built
 # with the address and undefined-behaviour sanitizers. None of this replaces a test on a real TV (docs/tv-checklist.md).
 set -uo pipefail
@@ -7,7 +7,7 @@ cd ${0:A:h}
 root=${PWD:h} out=$root/build/test
 mkdir -p $out
 groups=($@)
-(( $# )) || groups=(unit engine webkit e2e kit)
+(( $# )) || groups=(unit engine sim webkit e2e kit)
 passed=0 skipped=0 failed=()
 CFLAGS=(-g -O1 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -I$root/include)
 SAN=(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
@@ -62,6 +62,25 @@ for g in $groups; do
       fi
       build clang $CFLAGS -I$P/include -o $out/engine_test engine/engine_test.c -L$P/lib -lavutil -Wl,-rpath,$P/lib
       check engine-cb1 $out/engine_test $root/build/libsuisui-cb1.dylib references/engine-cb1.sha256
+      ;;
+    sim)
+      # The owner's setups, simulated: an LG C4 on a MacBook Air M1 and on a Mac mini M4 (tests/sim/).
+      P=$root/engines/cb1/prefix chip=(sim/sim_chip.c sim/sim_tv.c $root/core/suisui_display.c)
+      fw=(-framework IOKit -framework IOSurface -framework CoreGraphics -framework CoreFoundation)
+      build clang $CFLAGS -Isim -o $out/sim_timing_test sim/sim_timing_test.c $chip $fw
+      build clang -fobjc-arc $CFLAGS -I$root/core -o $out/suisui-mode-sim $root/core/mode.m sim/sim_modes.m \
+        -framework Foundation -framework CoreGraphics
+      check sim-controllers $out/sim_timing_test controllers
+      check sim-faults $out/sim_timing_test faults
+      check sim-modes sim/modes.sh $out/suisui-mode-sim
+      check sim-23.976 $out/sim_timing_test steady 23.976
+      check sim-25 $out/sim_timing_test steady 25
+      check sim-59.94 $out/sim_timing_test steady 59.94
+      if [[ -d $P/include/libavcodec && -d clips/out ]]; then
+        build clang $CFLAGS -Isim -I$P/include -o $out/sim_signal_test sim/sim_signal_test.c $chip \
+          $root/core/suisui_session.c $fw -L$P/lib -lavformat -lavcodec -lavutil -Wl,-rpath,$P/lib
+        for c in p81-2160 p5-2160; do check sim-signal-${c%-*} $out/sim_signal_test $root/build/libsuisui-cb1.dylib clips/out/$c.mkv; done
+      fi
       ;;
     webkit)
       build clang -g -O1 -fobjc-arc -Wall -I$root/include -o $out/webkit_test webkit/webkit_test.m \

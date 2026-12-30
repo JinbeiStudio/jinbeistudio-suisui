@@ -9,8 +9,12 @@ Guidance for Claude Code (and people) working on Suisui. What it is and how it w
 - Build everything: `./build.sh` (CB1's FFmpeg and libplacebo once, then core, the CB1 engine and the WebKit overlay,
   into `build/`). Parts alone: `core/build.sh`, `engines/cb1/build.sh`, `overlays/webkit/build.sh`.
 - mpv: `players/mpv/build.sh` (player) or `--libmpv` (for apps); `MPV_REPO`/`MPV_REF` pick another mpv.
-- Tests: `tests/run.sh [unit] [engine] [webkit] [e2e]`; quality: `tests/quality.sh`. Both run in CI
+- Tests: `tests/run.sh [unit] [engine] [sim] [webkit] [e2e]`; quality: `tests/quality.sh`. Both run in CI
   (`.github/workflows/ci.yml`). Run both before committing.
+- `sim` runs the real display code and mode switcher against a simulated Mac (MacBook Air M1, Mac mini M4) and LG C4
+  (`tests/sim/`). A bug found on real hardware is first reproduced there, then fixed.
+- `tests/tv/check.sh`: half a minute on the real TV with a verdict, for what the simulator can't vouch for (the TV's own
+  decoding, the sound driver, a new macOS).
 - Frozen engine reference: after a deliberate change to the engine's output, `SUISUI_UPDATE_REFERENCES=1
   tests/run.sh engine`, and say why in the commit.
 

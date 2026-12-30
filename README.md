@@ -50,6 +50,7 @@ hands it to the Mac's display controller without going through macOS's composito
 | Match content (other videos) | HDR10/HLG videos switch the TV to HDR10, SDR videos to SDR, at their frame rate or a multiple (25 fps at 50 Hz), as Kodi and Apple TV do; only modes the TV offers; back after the video | unit tests (mode choice on four kinds of TV), end-to-end (stand-in switcher) |
 | Low-latency Dolby Vision | For TVs and projectors without TV-led (or `output=lldv`): mpv maps the film to the TV's own target, read from its EDID, with `bt.2390` | end-to-end (stand-in switcher), unit tests (EDID) |
 | Lip sync | The player knows when each frame reaches the screen | unit and end-to-end tests |
+| MacBook and Mac mini | The TV is found on either, gets one intact frame per refresh, and stays on during the film | simulated MacBook Air M1 and Mac mini M4 with an LG C4 (`tests/run.sh sim`) |
 | Mouse pointer | Drawn by the engine at the last moment before each frame, as Kodi draws its own: about one frame behind the mouse, moving at the film's rate | unit and engine tests |
 | An app's own controls (web page) | Drawn over the film, only when they change | overlay tests |
 

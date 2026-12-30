@@ -21,6 +21,7 @@
 #include <unistd.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOKitLib.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
 #include <IOSurface/IOSurface.h>
 
 typedef void *IOMFBRef;
@@ -62,6 +63,8 @@ struct suisui_display {
     uint64_t pending_seq;
     struct suisui_display_stats st;
     uint64_t shown_ns, period_ns;
+    IOPMAssertionID awake;      /* keeps the screens on (player's thread) */
+    uint64_t awake_ns;
     mach_timebase_info_data_t tb;
 };
 
@@ -184,6 +187,20 @@ static IOMFBRef open_external(struct suisui_display *d)
     for (int i = 0; i < n; i++)
         IOObjectRelease(svc[i]);
     return fb;
+}
+
+/* The screens stay on while frames keep coming: each request lasts a minute and is renewed well before, so a film left
+ * paused lets them sleep as usual. Without it the Mac turns the TV off mid-film. */
+static void keep_awake(struct suisui_display *d)
+{
+    uint64_t n = now_ns(d);
+    if (d->o.headless || (d->awake_ns && n - d->awake_ns < 20000000000ull)) return;
+    IOPMAssertionID old = d->awake;
+    if (IOPMAssertionCreateWithDescription(kIOPMAssertPreventUserIdleDisplaySleep, CFSTR("Suisui: playing Dolby Vision"),
+                                           NULL, NULL, NULL, 60, kIOPMAssertionTimeoutActionRelease, &d->awake))
+        d->awake = 0;
+    if (old) IOPMAssertionRelease(old);
+    d->awake_ns = n;
 }
 
 static void start_cover(struct suisui_display *d)
@@ -409,6 +426,12 @@ struct suisui_display *suisui_display_open(const struct suisui_display_opts *opt
     pthread_mutex_init(&d->lock, NULL);
     pthread_cond_init(&d->cond, NULL);
     d->dst = CGRectMake(0, 0, TW, TH);
+    if (!d->o.headless) {
+        /* Screens already asleep are woken: a TV that is off shows nothing and takes no mode. */
+        IOPMAssertionID woken;
+        IOPMAssertionDeclareUserActivity(CFSTR("Suisui: playing Dolby Vision"), kIOPMUserActiveLocal, &woken);
+        keep_awake(d);
+    }
     if (d->o.headless) {
         say(d, SUISUI_LOG_WARN, "headless test: nothing is shown");
     } else if (d->o.internal) {
@@ -476,6 +499,7 @@ int suisui_display_slot_busy(struct suisui_display *d, int slot)
 int suisui_display_queue(struct suisui_display *d, int slot)
 {
     if (slot < 0 || slot >= SLOTS) return -1;
+    keep_awake(d);
     pthread_mutex_lock(&d->lock);
     while (d->q_count >= d->q_depth && !d->stop && !d->failed)
         pthread_cond_wait(&d->cond, &d->lock);
@@ -529,6 +553,7 @@ void suisui_display_close(struct suisui_display *d)
         pthread_mutex_unlock(&d->lock);
         pthread_join(d->presenter, NULL);
     }
+    if (d->awake) IOPMAssertionRelease(d->awake);
     if (d->cover > 0)
         kill(d->cover, SIGTERM);
     hide_cursor(d, false);

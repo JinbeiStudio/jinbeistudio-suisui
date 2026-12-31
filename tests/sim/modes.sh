@@ -43,5 +43,8 @@ done
 # The player crashes: nobody runs back, and the sound still returns.
 rm -f $top/log; SUISUI_SIM=air SUISUI_SIM_DIR=$top zsh -c "$tool dolbytv 25 truehd; true" >/dev/null; sleep 0.5
 [[ $(cat $top/log) == *"sound lpcm|" ]] || { echo "after a crash: $(cat $top/log)"; exit 1; }
-SUISUI_SIM=none SUISUI_SIM_DIR=$top HOME=$top CFFIXED_USER_HOME=$top $tool dolbytv 24 >/dev/null 2>&1 && { echo "no TV accepted"; exit 1; }
+for none in none unplugged; do
+  SUISUI_SIM=$none SUISUI_SIM_DIR=$top $tool hdr10 24 >/dev/null 2>&1 && { echo "no TV accepted ($none)"; exit 1; }
+done
+SUISUI_SIM=mini SUISUI_SIM_DIR=$top $tool info 2>/dev/null | grep -qx "dolbytv yes" || { echo "Mac mini: Dolby Vision not seen"; exit 1; }
 echo "MacBook Air and Mac mini with an LG C4: 10 films, right mode each time, desktop mode back, no green picture"

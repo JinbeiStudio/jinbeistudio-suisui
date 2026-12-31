@@ -21,12 +21,16 @@ static bool has_builtin_screen(void) {
   return false;
 }
 
-// The TV: the external display; on a Mac without a built-in screen (Mac mini's HDMI port), the main one.
+static NSUInteger mode_count(id d) { return [[d valueForKey:@"availableModes"] count]; }
+
+// The TV: the external display; on a Mac without a built-in screen (Mac mini's HDMI port), the main one. macOS also
+// lists ports with nothing plugged in, as external displays with no modes: never those.
 static id external(void) {
   Class ca = NSClassFromString(@"CADisplay");
   for (id d in [ca valueForKey:@"displays"])
-    if ([[d valueForKey:@"displayType"] intValue] == 1) return d;
-  return has_builtin_screen() ? nil : [ca valueForKey:@"mainDisplay"];
+    if ([[d valueForKey:@"displayType"] intValue] == 1 && mode_count(d)) return d;
+  id main = has_builtin_screen() ? nil : [ca valueForKey:@"mainDisplay"];
+  return mode_count(main) ? main : nil;
 }
 
 static NSString *colorMode(id m) { return [[m valueForKey:@"colorMode"] description]; }
@@ -80,6 +84,10 @@ static NSData *edid_of(id ext) {
 }
 
 static int print_info(id ext) {
+  // For bug reports, apart from what players read.
+  for (id d in [NSClassFromString(@"CADisplay") valueForKey:@"displays"])
+    fprintf(stderr, "macOS lists: type %d, %lu modes%s\n", [[d valueForKey:@"displayType"] intValue],
+            (unsigned long)mode_count(d), [d isEqual:ext] ? " (the TV)" : "");
   BOOL tvled = NO, lldv = NO;
   for (id m in [ext valueForKey:@"availableModes"]) {
     tvled |= [colorMode(m) isEqual:@"DolbyVision"];

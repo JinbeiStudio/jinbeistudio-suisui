@@ -4,6 +4,8 @@ Each release on GitHub takes its notes from its section here.
 
 ## v0.2.2
 
+- Mac mini: the TV on the HDMI port is found when macOS also lists an empty USB-C port. Suisui took that port for the
+  TV and reported no Dolby Vision. `suisui-mode info` now also shows the displays macOS lists.
 - Dolby Vision and Atmos switch on together. The TV's Dolby sound format is set before its picture mode; changed during
   the film, it made the LG C4 leave Dolby Vision for half a second (a purple flash) and could turn TrueHD into a hiss.
 - Subtitles of HDR Blu-rays keep a dark, clean edge: their brightness was misread, which made the shadow grey and the

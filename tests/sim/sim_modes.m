@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 // The LG C4's modes and mode changes, for suisui-mode: linked with core/mode.m in place of macOS's CADisplay. The state
-// lives in files, as each command is its own process. SUISUI_SIM=air|mini|none, SUISUI_SIM_DIR=folder (mode, log).
+// lives in files, as each command is its own process. SUISUI_SIM=air|mini|unplugged|none, SUISUI_SIM_DIR=folder (mode, log).
 #import <CoreAudio/CoreAudio.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
@@ -25,10 +25,28 @@ static SimMode *mode(NSString *color, double hz, int bits)
 
 @interface SimDisplay : NSObject
 @end
-@implementation SimDisplay
-+ (NSArray *)displays { return mac("none") ? @[] : @[[SimDisplay new]]; }
-+ (id)mainDisplay { return mac("none") ? nil : [SimDisplay new]; }
+
+// macOS keeps an external display with no modes for a port with nothing plugged in (seen on a MacBook Air M1).
+@interface SimEmptyPort : NSObject
+@end
+@implementation SimEmptyPort
 - (NSNumber *)displayType { return @1; }
+- (NSNumber *)displayId { return @0; }
+- (NSArray *)availableModes { return @[]; }
+- (id)currentMode { return mode(@"range:undefined", 0, 0); }
+- (void)setCurrentMode:(id)m { abort(); }
+@end
+
+@implementation SimDisplay
+// On the Mac mini, the HDMI port is the main display, listed beside its empty USB-C port.
++ (NSArray *)displays
+{
+    if (mac("none")) return @[];
+    if (mac("unplugged")) return @[[SimEmptyPort new]];
+    return mac("mini") ? @[[SimEmptyPort new], [SimDisplay new]] : @[[SimDisplay new]];
+}
++ (id)mainDisplay { return mac("none") || mac("unplugged") ? nil : [SimDisplay new]; }
+- (NSNumber *)displayType { return mac("mini") ? @0 : @1; }
 - (NSNumber *)displayId { return @0; }
 // The LG C4's 3840x2160 modes, recorded from the real one on Dec 30 (macOS 27.0): macOS's names, in its order. Its film
 // rate is 23.98, and Dolby Vision stops at 60 Hz.

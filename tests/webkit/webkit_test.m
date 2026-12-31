@@ -103,7 +103,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     WKWebView *v = [[WKWebView alloc] initWithFrame:w.contentView.bounds configuration:[WKWebViewConfiguration new]];
     [v setValue:@NO forKey:@"drawsBackground"];
     [w.contentView addSubview:v];
-    bool window = !getenv("SUISUI_SNAPSHOTS"), smooth = window && !getenv("SUISUI_VIRTUAL_MAC");
+    bool window = !getenv("SUISUI_SNAPSHOTS");
     [w orderFrontRegardless];   // small, in the bottom-left corner: the test shows briefly on the screen
     NSWindow *cover = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10, -10, 260, 155)
                                                   styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
@@ -157,6 +157,10 @@ int main(int argc, char **argv) { @autoreleasepool {
     assert(snapshots <= 1);
     assert(!window || !snapshots);
 
+    // GitHub's virtual Macs hardly refresh their screen: animations and glass can't be seen there.
+    bool drawn = !getenv("SUISUI_VIRTUAL_MAC") || g1 - g0 >= (uint64_t)ticks;
+    if (!drawn) goto stop;
+
     // A fade shows its steps, and glass blurs the stripes behind it.
     eval(v, @"document.body.insertAdjacentHTML('beforeend', `<style>@keyframes f{from{opacity:0}to{opacity:1}}</style>"
             @"<div style='position:absolute;left:70%;top:40%;width:20%;height:20%;background:#fff;animation:f 1s linear infinite alternate'></div>"
@@ -165,8 +169,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     spin(0.5);
     bool seen[256] = {false};
     int steps = 0;
-    // A virtual Mac draws the same steps, only more slowly.
-    for (int i = 0; i < (smooth || !window ? 100 : 1000) && (smooth || steps < 8); i++) {
+    for (int i = 0; i < 100; i++) {
         spin(0.02);
         pixel(o, 0.8, 0.5, px);
         if (!seen[px[3]]) { seen[px[3]] = true; steps++; }
@@ -213,9 +216,10 @@ int main(int argc, char **argv) { @autoreleasepool {
     printf("%d of 24 buttons under glass, %d round\n", buttons, round);
     assert(buttons == 24 && round == 24);
     printf("glass followed over %.0f pixels, at most %.0f off\n", moved_to - moved_from, off);
-    assert(!smooth || moved_to - moved_from > 100);
+    assert(!window || moved_to - moved_from > 100);
     assert(!window || (!w.opaque && video.layer.opacity == 0));
 
+stop:
     stop_(o);
     spin(0.5);
     assert(w.opaque && [w.backgroundColor isEqual:NSColor.blackColor] && video.layer.opacity == 1);
@@ -224,6 +228,10 @@ int main(int argc, char **argv) { @autoreleasepool {
     [cover orderFrontRegardless];
     for (int i = 0; i < 100 && ![eval(v, @"document.visibilityState") isEqual:@"hidden"]; i++) spin(0.1);
     assert([eval(v, @"document.visibilityState") isEqual:@"hidden"]);
+    if (!drawn) {
+        printf("all but animations and glass passed: this virtual Mac showed %llu of %d changes\n", (unsigned long long)(g1 - g0), ticks);
+        return 77;
+    }
     puts("webkit overlay: all tests passed");
     return 0;
 }}
